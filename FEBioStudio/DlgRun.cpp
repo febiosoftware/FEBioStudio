@@ -58,6 +58,7 @@ public:
 	QCheckBox*	debug;
 	QCheckBox*	writeNotes;
 	QCheckBox*	allowMixedMesh;
+	QCheckBox*	xpltCompression;
 	QLineEdit*	configFile;
 	QComboBox*	taskName;
 	QLineEdit*	taskFile;
@@ -141,6 +142,7 @@ public:
 		QFormLayout* febl = new QFormLayout;
 		febl->addRow("", writeNotes = new QCheckBox("Write Notes"));
 		febl->addRow("", allowMixedMesh = new QCheckBox("Allow degenerate elements"));
+		febl->addRow("", xpltCompression = new QCheckBox("Use plotfile compression"));
 
 		febops = new QGroupBox("FEBio export settings:");
 		febops->setLayout(febl);
@@ -265,6 +267,7 @@ void CDlgRun::on_jobName_currentIndexChanged(int index)
 
     ui->writeNotes->setChecked(job->m_writeNotes);
     ui->allowMixedMesh->setChecked(job->m_allowMixedMesh);
+	ui->xpltCompression->setChecked(job->m_plotCompression);
     ui->configFile->setText(job->GetConfigFileName().c_str());
     ui->taskName->setCurrentText(job->GetTask().c_str());
     ui->taskFile->setText(job->GetTaskFileName().c_str());
@@ -379,6 +382,7 @@ void CDlgRun::GetJobInfo(CFEBioJob* job)
     job->SetTask(ui->taskName->currentText().toStdString());
     job->SetTaskFileName(ui->taskFile->text().toStdString());
     job->m_debug = ui->debug->isChecked();
+    job->m_plotCompression = ui->xpltCompression->isChecked();
     job->SetCommand(ui->cmd->text().toStdString());
 }
 

@@ -235,7 +235,7 @@ void CMainWindow::on_actionFEBioRun_triggered()
 			}
 
 			// save the FEBio file
-			if (ExportFEBioFile(modelDoc, febFile, 0x0400, job->m_allowMixedMesh) == false)
+			if (ExportFEBioFile(modelDoc, febFile, 0x0400, job->m_allowMixedMesh, job->m_plotCompression) == false)
 			{
 				return;
 			}
@@ -274,7 +274,7 @@ public:
 
 	void run() override
 	{
-		bool b = m_wnd->ExportFEBioFile(m_doc, m_fileName, 0x0400, false, &m_prg);
+		bool b = m_wnd->ExportFEBioFile(m_doc, m_fileName, 0x0400, false, false, &m_prg);
 		emit resultReady(b);
 	}
 
@@ -410,6 +410,7 @@ void CMainWindow::on_actionFEBioMonitor_triggered()
 
 		job->m_writeNotes = true;
 		job->m_allowMixedMesh = false;
+		job->m_plotCompression = false;
 
 		// do a model check
 		if (DoModelCheck(modelDoc) == false) return;
