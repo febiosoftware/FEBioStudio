@@ -1436,6 +1436,9 @@ void FSModel::Clear()
 	m_pMat.Clear();
 	ClearMLT();
 
+	// remove mesh data generators
+	m_MD.Clear();
+
 	// remove all steps
 	m_pStep.Clear();
 
