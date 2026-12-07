@@ -83,6 +83,54 @@ public:
 	}
 };
 
+#ifdef __APPLE__
+#include <QProxyStyle>
+#include <QStyleFactory>
+#include <QStyleOption>
+#include <QPainter>
+
+// On some macOS releases (seen with Qt 6.12 on the newest macOS in dark mode) the native
+// Qt style does not paint the check mark of check boxes, either in QCheckBox widgets or in
+// item views. This proxy keeps the native macOS look for everything else and paints only the
+// check indicators with the Fusion style. Set the environment variable FBS_NATIVE_CHECKBOXES
+// to use the native indicators instead.
+class CheckIndicatorStyle : public QProxyStyle
+{
+public:
+	CheckIndicatorStyle() : QProxyStyle(nullptr) { m_fusion = QStyleFactory::create("fusion"); }
+	~CheckIndicatorStyle() { delete m_fusion; }
+
+	void drawPrimitive(PrimitiveElement pe, const QStyleOption* opt, QPainter* p, const QWidget* w) const override
+	{
+		if (m_fusion && ((pe == PE_IndicatorCheckBox) || (pe == PE_IndicatorItemViewItemCheck)))
+		{
+			m_fusion->drawPrimitive(pe, opt, p, w);
+			return;
+		}
+		QProxyStyle::drawPrimitive(pe, opt, p, w);
+	}
+
+	void drawControl(ControlElement ce, const QStyleOption* opt, QPainter* p, const QWidget* w) const override
+	{
+		// let the native style draw the whole check box (layout, label, focus), then
+		// paint the Fusion indicator over the native indicator rectangle
+		QProxyStyle::drawControl(ce, opt, p, w);
+		if (m_fusion && (ce == CE_CheckBox))
+		{
+			if (const QStyleOptionButton* btn = qstyleoption_cast<const QStyleOptionButton*>(opt))
+			{
+				QStyleOptionButton sub = *btn;
+				sub.rect = subElementRect(SE_CheckBoxIndicator, opt, w);
+				m_fusion->drawPrimitive(PE_IndicatorCheckBox, &sub, p, w);
+			}
+		}
+	}
+
+private:
+	QStyle* m_fusion = nullptr;
+};
+#endif
+
 // starting point of application
 int main(int argc, char* argv[])
 {
@@ -99,6 +147,10 @@ int main(int argc, char* argv[])
 
 #ifdef WIN32
 //	app.setStyle("fusion");
+#endif
+
+#ifdef __APPLE__
+	if (!qEnvironmentVariableIsSet("FBS_NATIVE_CHECKBOXES")) app.setStyle(new CheckIndicatorStyle);
 #endif
 
 	// set the display name (this will be displayed on all windows and dialogs)
