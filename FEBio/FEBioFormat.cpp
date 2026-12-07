@@ -343,6 +343,13 @@ bool FEBioFormat::ReadParam(ParamContainer& PC, XMLTag& tag, const char* szparam
     if (szi) pp = PC.GetParam(szparamName, szi, idx);
     if (pp == 0) pp = PC.GetParam(szparamName);
 
+	// backward compatibility: parameters that identify a solute are now named "solute_id",
+	// but older files may still use "sol" or "solute"
+	if ((pp == 0) && ((strcmp(szparamName, "sol") == 0) || (strcmp(szparamName, "solute") == 0)))
+	{
+		pp = PC.GetParam("solute_id");
+	}
+
 	if (pp == 0) return false;
 
 	assert(pp->IsReadWrite());

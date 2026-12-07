@@ -2595,7 +2595,7 @@ REGISTER_MATERIAL(FSMembraneReactionRateIonChannel, MODULE_REACTIONS, FE_MREACTI
 FSMembraneReactionRateIonChannel::FSMembraneReactionRateIonChannel(FSModel* fem) : FSMaterialProp(FE_MREACTION_RATE_ION_CHNL, fem)
 {
     AddScienceParam(0, UNIT_CURRENT_CONDUCTIVITY, "g", "g");
-    AddIntParam(0,"sol","sol");
+    AddIntParam(0,"solute_id","Solute")->SetEnumNames("$(solutes)");
 }
 
 double FSMembraneReactionRateIonChannel::GetConductivity() { return GetParam(0).GetFloatValue(); }
@@ -2617,7 +2617,7 @@ FSMembraneReactionRateVoltageGated::FSMembraneReactionRateVoltageGated(FSModel* 
     AddDoubleParam(0, "b", "b");
     AddDoubleParam(0, "c", "c");
     AddDoubleParam(0, "d", "d");
-    AddIntParam(0,"sol","sol");
+    AddIntParam(0,"solute_id","Solute")->SetEnumNames("$(solutes)");
 }
 
 double FSMembraneReactionRateVoltageGated::GetConstant(int i) { return GetParam(i).GetFloatValue(); }
