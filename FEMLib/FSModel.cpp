@@ -303,7 +303,6 @@ int FSModel::GetVariableIndex(const char* sz)
 	{
 		if (strcmp(m_DOF[i].name(), sz) == 0) return i;
 	}
-	assert(false);
 	return -1;
 }
 
@@ -317,7 +316,6 @@ int FSModel::GetDOFIndex(const char* sz)
             if (strcmp(m_DOF[i].GetDOF(j).symbol(), sz) == 0) return idx;
         }
     }
-    assert(false);
     return -1;
 }
 
@@ -396,9 +394,14 @@ void FSModel::AddSolute(const std::string& name, int z, double M, double d)
 	FEDOFVariable& var = GetVariable("concentration");
 	var.AddDOF(name, sz);
 
-	FEDOFVariable& svar = GetVariable("shell concentration");
-	sprintf(sz, "d%d", (int)m_Sol.Size());
-	svar.AddDOF(name, sz);
+	// Not all modules have a shell concentration variable, 
+	// so we need to check if it exists before adding a DOF to it
+	if (GetVariableIndex("shell concentration") >= 0)
+	{
+		FEDOFVariable& svar = GetVariable("shell concentration");
+		sprintf(sz, "d%d", (int)m_Sol.Size());
+		svar.AddDOF(name, sz);
+	}
 }
 
 void FSModel::GetRigidMaterialNames(char* szbuf)
