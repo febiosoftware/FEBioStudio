@@ -228,6 +228,9 @@ public:
 	bool isSubtitleVisible() const;
 	void showSubtitle(bool b);
 
+	bool showAxes() const;
+	void showAxes(bool b);
+
 	void setRenderOverlay(bool b) { renderOverlay = b; }
 
 public:

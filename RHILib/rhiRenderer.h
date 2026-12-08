@@ -174,6 +174,8 @@ public:
 
 	void setTriadInfo(const QMatrix4x4& m, QRhiViewport vp);
 
+	void showTriad(bool b);
+
 private:
 	QMatrix4x4 modelViewMatrix() const;
 

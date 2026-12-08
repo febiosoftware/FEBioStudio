@@ -201,6 +201,7 @@ public:
 		addProperty("Target distance", CProperty::Float);
 		addProperty("Show title", CProperty::Bool);
 		addProperty("Show subtitle", CProperty::Bool);
+		addProperty("Show axes", CProperty::Bool);
 	}
 
 	QVariant GetPropertyValue(int i)
@@ -226,6 +227,7 @@ public:
 		case 6: return d; break;
 		case 7: return m_view.isTitleVisible(); break;
 		case 8: return m_view.isSubtitleVisible(); break;
+		case 9: return m_view.showAxes(); break;
 		}
 
 		return QVariant();
@@ -254,6 +256,7 @@ public:
 		case 6: d = val.toFloat(); break;
 		case 7: m_view.showTitle(val.toBool()); break;
 		case 8: m_view.showSubtitle(val.toBool()); break;
+		case 9: m_view.showAxes(val.toBool()); break;
 		}
 
 		w = PI*v.Length()/180.f; v.Normalize();

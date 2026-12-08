@@ -1427,6 +1427,19 @@ void CGLView::showSubtitle(bool b)
 	repaint();
 }
 
+void CGLView::showAxes(bool b)
+{
+	CGLDocument* doc = m_pWnd->GetGLDocument();
+	if (doc == nullptr) return;
+	doc->ShowAxes(b);
+	repaint();
+}
+
+bool CGLView::showAxes() const
+{
+	return (m_ptriad ? m_ptriad->visible() : false);
+}
+
 QImage correct_premultiplied_image(const QImage& image)
 {
 	if (image.format() != QImage::Format_ARGB32_Premultiplied)
@@ -1662,7 +1675,7 @@ void CGLView::RenderOverlay(GLRenderEngine& re, QPainter& painter)
 
 	// the triad requires a bit of special handling
 	rhiRenderer* rhiRender = dynamic_cast<rhiRenderer*>(&re);
-	if (rhiRender)
+	if (rhiRender && m_ptriad)
 	{
 		GLScene* scene = GetActiveScene();
 		if (scene == nullptr) return;
@@ -1674,6 +1687,8 @@ void CGLView::RenderOverlay(GLRenderEngine& re, QPainter& painter)
 		QMatrix4x4 Q; Q.rotate(QQuaternion(q.w, q.x, q.y, q.z));
 		m_ptriad->setOrientation(q);
 		rhiRender->setTriadInfo(Q, vp);
+
+		rhiRender->showTriad(m_ptriad->visible());
 	}
 }
 
@@ -1845,7 +1860,11 @@ void CGLView::DrawWidgets(QPainter& painter)
 	GLViewScene* scene = dynamic_cast<GLViewScene*>(GetActiveScene());
 
 	// update the triad
-	if (m_ptriad) m_ptriad->setOrientation(scene->GetCamera().GetOrientation());
+	if (m_ptriad)
+	{
+		if (doc->ShowAxes()) m_ptriad->show(); else m_ptriad->hide();
+		m_ptriad->setOrientation(scene->GetCamera().GetOrientation());
+	}
 
 	if (m_ptitle)
 	{
