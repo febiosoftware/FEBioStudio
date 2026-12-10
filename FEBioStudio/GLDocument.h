@@ -167,6 +167,9 @@ public:
 	bool ShowSubtitle() const { return m_showSubtitle; }
 	void ShowSubtitle(bool b) { m_showSubtitle = b; }
 
+	bool ShowAxes() const { return m_showAxes; }
+	void ShowAxes(bool b) { m_showAxes = b; }
+
 public:
 	void setModelInfo(const std::string& s) { m_info = s; }
 	std::string getModelInfo() const { return m_info; }
@@ -216,4 +219,5 @@ protected:
 	bool	m_showTitle;
 	bool	m_showSubtitle;
 	bool	m_showLegend;
+	bool	m_showAxes;
 };

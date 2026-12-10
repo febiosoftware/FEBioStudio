@@ -651,6 +651,11 @@ void rhiRenderer::setTriadInfo(const QMatrix4x4& m, QRhiViewport vp)
 	m_overlay2DPass->m_overlayVM = m;
 }
 
+void rhiRenderer::showTriad(bool b)
+{
+	m_overlay2DPass->enable(b);
+}
+
 void rhiRenderer::start()
 {
 	GLRenderEngine::start();
@@ -788,7 +793,7 @@ void rhiRenderer::finish()
 		cb->beginPass(m_overlay2DPass->renderTarget(), Qt::red, {1.0f, 0}, resourceUpdates);
 		{
 			// Draw the triad
-			m_overlay2DPass->drawTriad(cb);
+			if (m_overlay2DPass->isEnabled()) m_overlay2DPass->drawTriad(cb);
 		}
 		cb->endPass();
 

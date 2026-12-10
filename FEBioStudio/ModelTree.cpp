@@ -1448,7 +1448,7 @@ void CModelTree::UpdateGroups(QTreeWidgetItem* t1, FSModel& fem)
 	{
 		GPartList* pg = model.PartList(j);
 		int n = pg->GetReferenceCount(); if (n < 2) n = 0;
-		AddTreeItem(t1, QString::fromStdString(pg->GetName()), MT_PART_GROUP, n, pg, 0, "selectPart");
+		AddTreeItem(t1, QString::fromStdString(pg->GetName()), MT_PART_GROUP, n, pg, 0, "partlist");
 	}
 
 	int gsurfs = model.FaceLists();
@@ -1556,7 +1556,7 @@ void CModelTree::UpdateGroups(QTreeWidgetItem* t1, FSModel& fem)
 			{
 				FSPartSet* pg = po->GetFEPartSet(j);
 				int n = pg->GetReferenceCount(); if (n < 2) n = 0;
-				AddTreeItem(t1, QString::fromStdString(pg->GetName()), MT_FEPART_GROUP, n, pg, 0, "selElem");
+				AddTreeItem(t1, QString::fromStdString(pg->GetName()), MT_FEPART_GROUP, n, pg, 0, "partset");
 			}
 		}
 	}

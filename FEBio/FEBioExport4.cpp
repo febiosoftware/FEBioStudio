@@ -1551,18 +1551,30 @@ void FEBioExport4::WriteGeometryPartLists()
 		else if (dynamic_cast<FSPartSet*>(pl))
 		{
 			FSPartSet* ps = dynamic_cast<FSPartSet*>(pl);
-			bool bfirst = true;
-			for (int n = 0; n<ps->size(); ++n)
+			if (ps->size() > 0)
 			{
-				if (bfirst == false) ss << ","; else bfirst = false;
-				GPart* pg = ps->GetPart(n); assert(pg);
-				if (pg && pg->IsActive()) ss << pg->GetName();
+				// We only export the part set if it has multiple parts or if the single part is not the same as the part set.
+				// That is because in FEBio, each ElementSet definition also creates a part with the same name. 
+				if ((ps->size() > 1) || (ps->GetName() != ps->GetPart(0)->GetName()))
+				{
+					bool bfirst = true;
+					for (int n = 0; n < ps->size(); ++n)
+					{
+						if (bfirst == false) ss << ","; else bfirst = false;
+						GPart* pg = ps->GetPart(n); assert(pg);
+						if (pg && pg->IsActive()) ss << pg->GetName();
+					}
+				}
 			}
 		}
 		else { assert(false); }
+
 		string s = ss.str();
-		el.value(s);
-		m_xml.add_leaf(el);
+		if (!s.empty())
+		{
+			el.value(s);
+			m_xml.add_leaf(el);
+		}
 	}
 }
 

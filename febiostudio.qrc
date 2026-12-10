@@ -213,5 +213,7 @@
         <file>icons/teapot.png</file>
         <file>icons/foam.png</file>
         <file>icons/help.png</file>
+        <file>icons/partset.png</file>
+        <file>icons/partlist.png</file>
 	</qresource>
 </RCC>
