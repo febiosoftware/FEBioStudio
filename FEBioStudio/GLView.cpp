@@ -41,6 +41,7 @@ SOFTWARE.*/
 #include "GLViewTransform.h"
 #include <QTimer>
 #include <QCursor>
+#include <QDropEvent>
 #include <QGuiApplication>
 #include <GLLib/GDecoration.h>
 #include <GLLib/GLCamera.h>
@@ -1220,8 +1221,26 @@ bool CGLView::event(QEvent* event)
 {
     if (event->type() == QEvent::NativeGesture)
         return gestureEvent(static_cast<QNativeGestureEvent*>(event));
+	// Drag-and-drop of files onto the graphics view.
+	// NOTE: CGLView is a QWindow (embedded with createWindowContainer), so it does not
+	// get the QWidget drag-and-drop handlers and must accept the drag events itself.
+	if ((event->type() == QEvent::DragEnter) || (event->type() == QEvent::DragMove))
+	{
+		QDragMoveEvent* ev = static_cast<QDragMoveEvent*>(event);
+		if (m_pWnd->CanAcceptDrop(ev->mimeData())) ev->acceptProposedAction();
+		else ev->ignore();
+		return true;
+	}
+	if (event->type() == QEvent::DragLeave)
+	{
+		event->accept();
+		return true;
+	}
 	if (event->type() == QEvent::Drop)
+	{
 		m_pWnd->onDropEvent(static_cast<QDropEvent*>(event));
+		return true;
+	}
     return rhiSceneView::event(event);
 }
 

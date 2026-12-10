@@ -108,9 +108,15 @@ public:
 
 	void dragEnterEvent(QDragEnterEvent* e) override
 	{
-		if (e->mimeData()->hasUrls()) {
-			e->acceptProposedAction();
-		}
+		// only accept drags that carry files FEBio Studio can open or import
+		if (m_wnd->CanAcceptDrop(e->mimeData())) e->acceptProposedAction();
+		else e->ignore();
+	}
+
+	void dragMoveEvent(QDragMoveEvent* e) override
+	{
+		if (m_wnd->CanAcceptDrop(e->mimeData())) e->acceptProposedAction();
+		else e->ignore();
 	}
 
 	void dropEvent(QDropEvent* e) override

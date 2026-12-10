@@ -44,6 +44,7 @@ class CCreatePanel;
 class CBuildPanel;
 class CRepositoryPanel;
 class QMenu;
+class QMimeData;
 class CGraphWindow;
 class CDocManager;
 class QueuedFile;
@@ -430,7 +431,19 @@ public:
 
 	QSize GetEditorSize();
 
+	// Drag-and-drop support (used by the central widget stack and the graphics views)
+	// Returns true if the drag carries at least one local file FEBio Studio can open or import.
+	bool CanAcceptDrop(const QMimeData* mimeData) const;
+
+	// Returns true if FEBio Studio knows how to open or import this file.
+	bool IsSupportedDropFile(const QString& fileName) const;
+
+	// Handles a drop event. The files are processed after the event returns,
+	// so that dialogs do not block the drag source.
 	void onDropEvent(QDropEvent* event);
+
+	// Opens or imports the given files, depending on their type.
+	void OpenDroppedFiles(const QStringList& files);
 
 public:
 	bool ConfigureOptimizationStudy(COptimizationStudy* study);

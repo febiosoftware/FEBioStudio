@@ -41,6 +41,7 @@ SOFTWARE.*/
 #include <QDesktopServices>
 #include <QtCore/QMimeData>
 #include <FSCore/FSObject.h>
+#include <FSCore/ClassDescriptor.h>
 #include <QtCore/QTimer>
 #include <QFile>
 #include <QFileDialog>
@@ -1726,30 +1727,146 @@ void CMainWindow::closeEvent(QCloseEvent* ev)
 	}
 }
 
+//-----------------------------------------------------------------------------
+// Drag-and-drop helpers
+
+// File types that OpenFile handles directly (opened as their own document).
+// NOTE: Keep this list in sync with the extensions handled in CMainWindow::OpenFile.
+static bool isNativeDropFileType(const QString& ext)
+{
+	static const QStringList nativeExt = {
+		"fsm", "fs2", "prv", "fsprj",									// models
+		"xplt", "vtk", "vtu", "pvtu", "pvd", "vtm", "k", "stl", "fsps",	// post files
+		"feb", "inp", "n", "dyn", "key",								// FE models
+		"prj", "fsp",													// projects
+		"log", "txt", "h", "cpp", "hpp",								// text files
+		"febr", "remote", "opt"
+	};
+	return nativeExt.contains(ext, Qt::CaseInsensitive);
+}
+
+// File types that can be imported with one of the registered geometry/mesh file readers.
+static bool isImportDropFileType(const QString& ext)
+{
+	if (ext.isEmpty()) return false;
+	std::string szext = ext.toLower().toStdString();
+	return (ClassKernel::FindClassDescriptor(CLASS_FILE_READER, szext.c_str()) != nullptr);
+}
+
+// Image file types that can be imported as an image model (see CMainWindow::ImportImage).
+// NOTE: .raw is not listed since it is handled by the RAW-to-mesh file reader.
+static bool isImageDropFileType(const QString& ext)
+{
+	static const QStringList imageExt = {
+		"tif", "tiff"
+#ifdef HAS_ITK
+		, "nrrd", "nhdr", "dcm", "dicom"
+#endif
+	};
+	return imageExt.contains(ext, Qt::CaseInsensitive);
+}
+
+// Collect the local files from a drag-and-drop
+static QStringList droppedLocalFiles(const QMimeData* mimeData)
+{
+	QStringList files;
+	if (mimeData == nullptr) return files;
+	for (const QUrl& url : mimeData->urls())
+	{
+		if (url.isLocalFile())
+		{
+			QString fileName = url.toLocalFile();
+			if (QFileInfo(fileName).isFile()) files << fileName;
+		}
+	}
+	return files;
+}
+
+bool CMainWindow::IsSupportedDropFile(const QString& fileName) const
+{
+	QString ext = QFileInfo(fileName).suffix();
+	return isNativeDropFileType(ext) || isImportDropFileType(ext) || isImageDropFileType(ext);
+}
+
+bool CMainWindow::CanAcceptDrop(const QMimeData* mimeData) const
+{
+	if ((mimeData == nullptr) || !mimeData->hasUrls()) return false;
+	for (const QString& fileName : droppedLocalFiles(mimeData))
+	{
+		if (IsSupportedDropFile(fileName)) return true;
+	}
+	return false;
+}
+
 void CMainWindow::onDropEvent(QDropEvent* e)
 {
-	foreach(const QUrl & url, e->mimeData()->urls()) {
-		QString fileName = url.toLocalFile();
+	if ((e == nullptr) || !CanAcceptDrop(e->mimeData())) return;
 
-		FileReader* fileReader = nullptr;
+	QStringList files = droppedLocalFiles(e->mimeData());
+	e->acceptProposedAction();
 
-		QFileInfo file(fileName);
+	// Process the files after the drop event has returned. Opening and importing
+	// files can show modal dialogs, which would otherwise keep the drag source
+	// (e.g. Finder or Explorer) waiting until the dialog is closed.
+	QTimer::singleShot(0, this, [this, files]() {
+		OpenDroppedFiles(files);
+	});
+}
 
-		// Create a file reader
-		// NOTE: For FEB files I prefer to open the file as a separate model,
-		// so I need this hack. 
-		if (file.suffix() != "feb") fileReader = CreateFileReader(fileName);
+void CMainWindow::OpenDroppedFiles(const QStringList& files)
+{
+	QStringList openList;	// files opened as their own document
+	QStringList importList;	// files imported into a model document
+	QStringList imageList;	// image files imported into the current model
+	QStringList skipped;	// unsupported files
 
-		CDocument* doc = GetDocument();
+	bool haveModel = (GetModelDocument() != nullptr);
 
-		// make sure we have one
-		if (fileReader && doc)
-		{
-			ReadFile(doc, fileName, fileReader, 0);
-		}
-		else {
-			OpenFile(fileName, false, false);
-		}
+	for (const QString& fileName : files)
+	{
+		QString ext = QFileInfo(fileName).suffix();
+
+		// NOTE: FEB files are always opened as a separate model (or as XML),
+		// even if a model is open.
+		if (ext.compare("feb", Qt::CaseInsensitive) == 0) openList << fileName;
+		else if (haveModel && isImportDropFileType(ext)) importList << fileName;
+		else if (isNativeDropFileType(ext)) openList << fileName;
+		else if (isImportDropFileType(ext)) importList << fileName;
+		else if (isImageDropFileType(ext)) imageList << fileName;
+		else skipped << QFileInfo(fileName).fileName();
+	}
+
+	// Imported files need a model to import into. If there is none (e.g. the
+	// Welcome page is active), ask the user to create a new one.
+	bool needModel = (!importList.isEmpty() && (GetModelDocument() == nullptr)) ||
+		             (!imageList.isEmpty() && (GetGLDocument() == nullptr));
+	if (needModel)
+	{
+		on_actionNewModel_triggered();
+
+		// the user may have cancelled the New Model dialog
+		if (GetModelDocument() == nullptr) importList.clear();
+		if (GetGLDocument() == nullptr) imageList.clear();
+	}
+
+	// Do the imports first, since opening a file below can change the active document.
+	if (!importList.isEmpty()) ImportFiles(importList);
+
+	for (const QString& fileName : imageList)
+	{
+		if (!ImportImage(fileName))
+			AddLogEntry(QString("Failed to import image: %1\n").arg(fileName));
+	}
+
+	for (const QString& fileName : openList)
+	{
+		OpenFile(fileName, false, false);
+	}
+
+	if (!skipped.isEmpty())
+	{
+		QMessageBox::warning(this, "FEBio Studio",
+			"The following files were not opened because their file type is not supported:\n\n" + skipped.join("\n"));
 	}
 }
 
