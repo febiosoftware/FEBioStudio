@@ -552,51 +552,59 @@ void FEHex2DSplitModifier::DoSurfaceSmoothing(bool b)
 
 FSMesh* FEHex2DSplitModifier::Apply(FSMesh* pm)
 {
-	// make sure we are dealing with a hex mesh
-	if (pm->IsType(FE_HEX8) == false) return 0;
+	// make sure we are dealing with a mesh that only contains hex8 and penta6 elements
+	// (i.e. a mesh that was created by extruding a quad-dominant 2D mesh)
+	const int NE0 = pm->Elements();
+	for (int i = 0; i < NE0; ++i)
+	{
+		FSElement& el = pm->Element(i);
+		if ((el.IsType(FE_HEX8) == false) && (el.IsType(FE_PENTA6) == false))
+		{
+			error("The 2D split modifier only works with meshes that contain hex8 and penta6 elements.");
+			return nullptr;
+		}
+	}
 
-	// we must also check if this is a valid 2D (i.e. single layer) hex mesh.
+	// Number of edges on each of the two (bottom and top) layers of an element: 4 for a hex8, 3 for a penta6.
+	// For both element types, the side faces 0..ne-1 are attached to the bottom edges 0..ne-1 (edge j runs
+	// from node j to node (j+1)%ne), face ne is the bottom face, and face ne+1 is the top face.
+	auto layerEdges = [](const FSElement& el) { return el.IsType(FE_HEX8) ? 4 : 3; };
+
+	// we must also check if this is a valid 2D (i.e. single layer) mesh.
 	// We do this by checking that each element has no neighbor for their top
-	// and bottom face (which is assumed to be face 4 and 5).
-	for (int i = 0; i < pm->Elements(); ++i)
+	// and bottom face.
+	int nhex = 0;
+	for (int i = 0; i < NE0; ++i)
 	{
 		FSElement& el = pm->Element(i);
-		if ((el.m_nbr[4] != -1) || (el.m_nbr[5] != -1)) return nullptr;
-	}
-
-	// tag all faces that will be split
-	pm->TagAllFaces(-1);
-	int taggedFaces = 0;
-	for (int i = 0; i < pm->Elements(); ++i)
-	{
-		FSElement& el = pm->Element(i);
+		int ne = layerEdges(el);
+		if ((el.m_nbr[ne] != -1) || (el.m_nbr[ne + 1] != -1)) 
+		{
+			error("The 2D split modifier only works with single-layer meshes.");
+			return nullptr;
+		}
+		if (el.IsType(FE_HEX8)) nhex++;
 		el.m_ntag = i;
-		assert((el.m_face[4] != -1) && (el.m_face[5] != -1));
-		if (el.m_face[4] == -1) return nullptr; else { pm->Face(el.m_face[4]).m_ntag = taggedFaces++;}
-		if (el.m_face[5] == -1) return nullptr; else { pm->Face(el.m_face[5]).m_ntag = taggedFaces++;}
 	}
-	assert(taggedFaces == 2 * pm->Elements());
 
 	// count all edges that will be split
 	int edgeCount = 0;
 	vector< pair<int, int> > edges;
-	vector< vector<int> > EEL(pm->Elements(), vector<int>(8, -1));
-	for (int i = 0; i < pm->Elements(); ++i)
+	vector< vector<int> > EEL(NE0, vector<int>(8, -1));
+	for (int i = 0; i < NE0; ++i)
 	{
 		FSElement& el = pm->Element(i);
+		const int ne = layerEdges(el);
 		for (int k=0; k<=1; ++k)
 		{
-			for (int j = 0; j < 4; ++j)
+			for (int j = 0; j < ne; ++j)
 			{
-				int n0 = el.m_node[k*4 + j];
-				int n1 = el.m_node[k*4 + (j+1)%4];
+				int n0 = el.m_node[k*ne + j];
+				int n1 = el.m_node[k*ne + (j+1)%ne];
 				if (el.m_nbr[j] == -1)
 				{
-					pair<int, int> edge;
-					edge.first = n0;
-					edge.second = n1;
-					edges.push_back(edge);
-					EEL[i][k * 4 + j] = edgeCount++;
+					edges.push_back(pair<int, int>(n0, n1));
+					EEL[i][k * ne + j] = edgeCount++;
 				}
 				else
 				{
@@ -604,30 +612,37 @@ FSMesh* FEHex2DSplitModifier::Apply(FSMesh* pm)
 					FSElement& ej = pm->Element(nej);
 					if (el.m_ntag < ej.m_ntag)
 					{
-						pair<int, int> edge;
-						edge.first = n0;
-						edge.second = n1;
-						edges.push_back(edge);
-						EEL[i][k * 4 + j] = edgeCount++;
+						edges.push_back(pair<int, int>(n0, n1));
+						EEL[i][k * ne + j] = edgeCount++;
 					}
 					else
 					{
+						// find the matching edge in the neighbor. The neighbor may be of a different type (hex or penta),
+						// and its bottom and top layers may be swapped relative to this element's layers, 
+						// so we search both of its layers.
+						const int nj = layerEdges(ej);
 						int eid = -1;
-						for (int l = 0; l < 4; ++l)
+						for (int kk = 0; (kk <= 1) && (eid < 0); ++kk)
 						{
-							int m0 = ej.m_node[4 * k + l];
-							int m1 = ej.m_node[4 * k + (l+1)%4];
-
-							if (((n0 == m0) && (n1 == m1)) || ((n0 == m1) && (n1 == m0)))
+							for (int l = 0; l < nj; ++l)
 							{
-								eid = l + k*4;
-								break;
+								int m0 = ej.m_node[nj * kk + l];
+								int m1 = ej.m_node[nj * kk + (l+1)%nj];
+
+								if (((n0 == m0) && (n1 == m1)) || ((n0 == m1) && (n1 == m0)))
+								{
+									eid = l + kk*nj;
+									break;
+								}
 							}
 						}
-						assert(eid >= 0);
+						if (eid < 0)
+						{
+							error("Failed to match the edges of neighboring elements.");
+							return nullptr;
+						}
 
-						int edgeId = EEL[nej][eid];
-						EEL[i][k * 4 + j] = edgeId;
+						EEL[i][k * ne + j] = EEL[nej][eid];
 					}
 				}
 			}
@@ -637,10 +652,10 @@ FSMesh* FEHex2DSplitModifier::Apply(FSMesh* pm)
 
 	// get the mesh item counts
 	int NN0 = pm->Nodes();
-	int NE0 = pm->Elements();
 
-	// each node, edge, face, and element will create a new node
-	int NN1 = NN0 + edgeCount + taggedFaces;
+	// each node and edge will create a new node. In addition, the top and bottom face of each hex will create a new node. 
+	// (triangular faces do not need a node in their center)
+	int NN1 = NN0 + edgeCount + 2 * nhex;
 
 	// each element will be split in four
 	int NE1 = 4 * NE0;
@@ -669,46 +684,77 @@ FSMesh* FEHex2DSplitModifier::Apply(FSMesh* pm)
 		n1.r = (na.r + nb.r)*0.5;
 	}
 
-	for (int i = 0; i < pm->Faces(); ++i)
+	// the centers of the bottom and top face of each hex (in the order of the hex elements)
+	for (int i = 0; i < NE0; ++i)
 	{
-		FSFace& face = pm->Face(i);
-		if (face.m_ntag != -1)
+		FSElement& el = pm->Element(i);
+		if (el.IsType(FE_HEX8))
 		{
-			FSNode& n1 = pmnew->Node(n++);
-
-			vec3d r0 = pm->Node(face.n[0]).r;
-			vec3d r1 = pm->Node(face.n[1]).r;
-			vec3d r2 = pm->Node(face.n[2]).r;
-			vec3d r3 = pm->Node(face.n[3]).r;
-
-			n1.r = (r0 + r1 + r2 + r3)*0.25;
+			for (int k = 0; k <= 1; ++k, ++n)
+			{
+				FSNode& n1 = pmnew->Node(n);
+				vec3d r0 = pm->Node(el.m_node[4*k    ]).r;
+				vec3d r1 = pm->Node(el.m_node[4*k + 1]).r;
+				vec3d r2 = pm->Node(el.m_node[4*k + 2]).r;
+				vec3d r3 = pm->Node(el.m_node[4*k + 3]).r;
+				n1.r = (r0 + r1 + r2 + r3)*0.25;
+			}
 		}
 	}
+	assert(n == NN1);
 
-	const int LUT[4][8] = {
+	// hex8: the 8 corner nodes (0-7), the 8 edge nodes (8-15: bottom 8-11, top 12-15), and the 2 face-center nodes (16: bottom, 17: top)
+	const int LUT_HEX[4][8] = {
 	{  0,  8, 16, 11,  4, 12, 17, 15 },
 	{  8,  1,  9, 16, 12,  5, 13, 17 },
 	{ 11, 16, 10,  3, 15, 17, 14,  7 },
 	{ 16,  9,  2, 10, 17, 13,  6, 14 }};
 
+	// penta6: the 6 corner nodes (0-5), and the 6 edge nodes (6-8: bottom, 9-11: top).
+	// The first three elements are at the corners, the fourth is in the middle.
+	const int LUT_PENTA[4][6] = {
+	{ 0,  6,  8, 3,  9, 11 },
+	{ 6,  1,  7, 9,  4, 10 },
+	{ 8,  7,  2, 11, 10, 5 },
+	{ 6,  7,  8, 9, 10, 11 }};
+
 	// create new elements
 	int m[18];
+	int nc = 0; // counter for hex face-centers
 	for (int i = 0; i < NE0; ++i)
 	{
 		FSElement& el0 = pm->Element(i);
 		vector<int>& eel = EEL[i];
 
-		for (int j = 0; j < 8; ++j) m[j] = el0.m_node[j];
-		for (int j = 0; j < 8; ++j) m[8 + j] = NN0 + eel[j];
-		for (int j = 0; j < 2; ++j) m[16 + j] = NN0 + edgeCount + 2*i + j;
-
-		for (int j = 0; j < 4; ++j)
+		if (el0.IsType(FE_HEX8))
 		{
-			FSElement& el = pmnew->Element(i * 4 + j);
-			el.m_gid = el0.m_gid;
-			el.SetType(FE_HEX8);
+			for (int j = 0; j < 8; ++j) m[j] = el0.m_node[j];
+			for (int j = 0; j < 8; ++j) m[8 + j] = NN0 + eel[j];
+			for (int j = 0; j < 2; ++j) m[16 + j] = NN0 + edgeCount + 2*nc + j;
+			nc++;
 
-			for (int k = 0; k < 8; ++k) el.m_node[k] = m[LUT[j][k]];
+			for (int j = 0; j < 4; ++j)
+			{
+				FSElement& el = pmnew->Element(i * 4 + j);
+				el.m_gid = el0.m_gid;
+				el.SetType(FE_HEX8);
+
+				for (int k = 0; k < 8; ++k) el.m_node[k] = m[LUT_HEX[j][k]];
+			}
+		}
+		else
+		{
+			for (int j = 0; j < 6; ++j) m[j] = el0.m_node[j];
+			for (int j = 0; j < 6; ++j) m[6 + j] = NN0 + eel[j];
+
+			for (int j = 0; j < 4; ++j)
+			{
+				FSElement& el = pmnew->Element(i * 4 + j);
+				el.m_gid = el0.m_gid;
+				el.SetType(FE_PENTA6);
+
+				for (int k = 0; k < 6; ++k) el.m_node[k] = m[LUT_PENTA[j][k]];
+			}
 		}
 	}
 

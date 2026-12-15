@@ -1514,7 +1514,14 @@ FSMesh* RefineMesh::Apply(FSMesh* pm)
 	{
 		mod = new FETetSplitModifier;
 	}
-	if (pm->IsType(FE_HEX8) && bhex2d)
+	// the 2D split also applies to extruded quad-dominant meshes (i.e. hex8 and penta6 elements)
+	bool isHexPenta = (pm->Elements() > 0);
+	for (int i = 0; i < pm->Elements(); ++i)
+	{
+		FSElement& el = pm->Element(i);
+		if (!el.IsType(FE_HEX8) && !el.IsType(FE_PENTA6)) { isHexPenta = false; break; }
+	}
+	if (isHexPenta && bhex2d)
 	{
 		FEHex2DSplitModifier* hexmod = new FEHex2DSplitModifier;
 		hexmod->DoSurfaceSmoothing(bsmooth);
@@ -1547,7 +1554,15 @@ FSMesh* RefineMesh::Apply(FSMesh* pm)
 			mod = hexmod;
 		}
 	}
-	if (mod == 0) return 0;
+	if (mod == 0)
+	{
+		// A mesh of hex8 and penta6 elements (e.g. extruded from a quad-dominant mesh) can only be refined with the 2D split
+		if (isHexPenta && (pm->IsType(FE_HEX8) == false))
+		{
+			error("This mesh contains penta6 elements. Check the \"hex 2d-split\" option to refine it (single-layer meshes only).");
+		}
+		return 0;
+	}
 
 	// apply the refine modifier
 	FSMesh* pmold = pm;

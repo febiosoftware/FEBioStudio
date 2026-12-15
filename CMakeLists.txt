@@ -749,6 +749,7 @@ if(BUILD_TESTS)
         tests/fbs-test-suite.cpp
         tests/primitive_tests.cpp
         tests/multiblock_tests.cpp
+        tests/hex2d_split_tests.cpp
     )
 
     if(NOT WIN32 AND NOT APPLE)
