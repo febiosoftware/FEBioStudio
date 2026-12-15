@@ -2078,7 +2078,7 @@ GObject* GModel::MergeSelectedObjects(GObjectSelection* sel, const string& newOb
 		if (allOCC)
 		{
 			static int n = 1;
-			GOCCObject* newocc = MergeOCCObjects(occlist);
+			GOCCObject* newocc = ::ApplyBooleanUnion(occlist);
 			if (newocc)
 			{
 				stringstream ss;
@@ -2324,6 +2324,58 @@ GObject* GModel::DetachDiscreteSet(GDiscreteElementSet* set)
 	}
 
 	return po;
+}
+
+GObject* GModel::ApplyBooleanOperation(std::vector<GObject*> objects, BooleanOperation operation)
+{
+	// see if the objects are OCC
+	bool allOCC = true;
+	std::vector<GOCCObject*> occlist;
+	std::vector<GObject*> temps; // list of temporary objects that need to be deleted
+	for (int i = 0; i < objects.size(); ++i)
+	{
+		GObject* po = objects[i];
+		GOCCObject* pc = dynamic_cast<GOCCObject*>(po);
+		if (pc == nullptr)
+		{
+			if (dynamic_cast<GPrimitive*>(po))
+			{
+				// convert the primitive to an OCC object
+				pc = ConvertToOCCObject(po);
+				if (pc == nullptr)
+				{
+					allOCC = false;
+					break;
+				}
+				temps.push_back(pc);
+			}
+		}
+		occlist.push_back(pc);
+	}
+	GOCCObject* newocc = nullptr;
+	if (allOCC)
+	{
+		static int n = 1;
+		string baseName;
+		switch (operation)
+		{
+		case BooleanOperation::BOOLEAN_UNION       : newocc = ::ApplyBooleanUnion    (occlist); baseName = "BooleanUnion"; break;
+		case BooleanOperation::BOOLEAN_DIFFERENCE  : newocc = ::ApplyBooleanSubtract (occlist); baseName = "BooleanSubtract"; break;
+		case BooleanOperation::BOOLEAN_INTERSECTION: newocc = ::ApplyBooleanIntersect(occlist); baseName = "BooleanIntersect"; break;
+		}
+		
+		if (newocc)
+		{
+			stringstream ss;
+			ss << baseName << n++;
+			newocc->SetName(ss.str());
+		}
+	}
+
+	// delete the temporary objects
+	for (GObject* po : temps) delete po;
+
+	return newocc;
 }
 
 list<GPart*> GModel::FindPartsFromMaterial(int matId, bool bmatch)

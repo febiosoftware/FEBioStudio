@@ -28,6 +28,8 @@ SOFTWARE.*/
 #include <MeshTools/NetGenOCCMesher.h>
 #include <GLLib/GLMesh.h>
 #include <MeshLib/FSMesh.h>
+#include "GPrimitive.h"
+#include "occ_prim.h"
 
 #ifdef HAS_OCC
 #include <gp_Pnt.hxx>
@@ -38,6 +40,7 @@ SOFTWARE.*/
 #include <TopoDS.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRep_Builder.hxx>
@@ -49,13 +52,37 @@ SOFTWARE.*/
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Common.hxx>
 #include <TopExp_Explorer.hxx>
 #include <BRepTools.hxx>
 #include <BOPAlgo_MakerVolume.hxx>
+#include <BOPAlgo_Builder.hxx>
+
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
+#include <BRep_Builder.hxx>
+#include <gp_GTrsf.hxx>
+#include <gp_Mat.hxx>
+#include <gp_XYZ.hxx>
+#include <TopoDS_Compound.hxx>
+#include <BRepOffsetAPI_MakeFilling.hxx>
+#include <TopoDS_Solid.hxx>
+#include <TopoDS_Shell.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS_Shape.hxx>
 #include <GProp_GProps.hxx>
 #include <BRepGProp.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepLib.hxx>
+#include <Precision.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
 
 #endif // HAS_OCC
 
@@ -198,10 +225,11 @@ void GOCCObject::BuildGObject()
 	// add a part
 	if ((m_occ->m_shape.ShapeType() == TopAbs_SOLID) || (m_occ->m_shape.ShapeType() == TopAbs_COMPOUND))
 	{
+		int solids = 0;
 		for (TopExp_Explorer ex(shape, TopAbs_SOLID); ex.More(); ex.Next())
 		{
 			const TopoDS_Solid& solid = TopoDS::Solid(ex.Current());
-			GPart* pg = AddSolidPart();
+			GPart* pg = AddSolidPart(); solids++;
 
 			// get all the faces of this solid
 			TopTools_IndexedMapOfShape solidFaceMap;
@@ -219,6 +247,34 @@ void GOCCObject::BuildGObject()
 					if (pf->m_nPID[0] >= 0) m++;
 					if (pf->m_nPID[1] >= 0) m++;
 					pf->m_nPID[m] = pg->GetLocalID();
+				}
+			}
+		}
+
+		if (solids == 0)
+		{
+			for (TopExp_Explorer ex(shape, TopAbs_SHELL); ex.More(); ex.Next())
+			{
+				const TopoDS_Shell& shell = TopoDS::Shell(ex.Current());
+				GPart* pg = AddShellPart();
+
+				// get all the faces of this shell
+				TopTools_IndexedMapOfShape shellFaceMap;
+				TopExp::MapShapes(shell, TopAbs_FACE, shellFaceMap);
+
+				for (int i = 1; i <= shellFaceMap.Extent(); ++i)
+				{
+					const TopoDS_Face& face = TopoDS::Face(shellFaceMap(i));
+
+					int nf = faceMap.FindIndex(face) - 1; // get the global face index (1-based)
+					if ((nf >= 0) && (nf < (int)m_Face.size()))
+					{
+						GFace* pf = Face(nf);
+						int m = 0;
+						if (pf->m_nPID[0] >= 0) m++;
+						if (pf->m_nPID[1] >= 0) m++;
+						pf->m_nPID[m] = pg->GetLocalID();
+					}
 				}
 			}
 		}
@@ -290,6 +346,7 @@ void GOCCObject::BuildGMesh()
 
 		TopLoc_Location aLoc;
 		Handle(Poly_Triangulation) aTriangulation = BRep_Tool::Triangulation(face, aLoc);
+		if (aTriangulation.IsNull()) continue;
 
 		// copy nodes
 		gp_Trsf aTrsf = aLoc.Transformation();
@@ -536,20 +593,81 @@ void GOCCBox::MakeBox()
 #endif
 }
 
-GOCCObject* MergeOCCObjects(std::vector<GOCCObject*> occlist)
-{
 #ifdef HAS_OCC
+static TopoDS_Shape TransformedShape(GOCCObject* po)
+{
+	Transform T = po->GetTransform();
+
+	vec3d trans = T.GetPosition();
+	vec3d scale = T.GetScale();
+
+	quatd q = T.GetRotation();
+	q.MakeUnit();
+	mat3d R = q.RotationMatrix();
+
+	gp_Mat m(
+		R(0, 0) * scale.x, R(0, 1) * scale.y, R(0, 2) * scale.z,
+		R(1, 0) * scale.x, R(1, 1) * scale.y, R(1, 2) * scale.z,
+		R(2, 0) * scale.x, R(2, 1) * scale.y, R(2, 2) * scale.z);
+
+	gp_GTrsf trsf(m, gp_XYZ(trans.x, trans.y, trans.z));
+	BRepBuilderAPI_GTransform brepTransform(po->GetShape(), trsf, Standard_True);
+	return brepTransform.Shape();
+}
+
+static TopoDS_Shape MakeShellsFromFaces(const TopoDS_Shape& shape)
+{
+	BRep_Builder builder;
+	TopoDS_Compound compound;
+	builder.MakeCompound(compound);
+
+	int faces = 0;
+	for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next())
+	{
+		TopoDS_Shell shell;
+		builder.MakeShell(shell);
+		builder.Add(shell, TopoDS::Face(it.Current()));
+		builder.Add(compound, shell);
+		++faces;
+	}
+
+	return (faces > 0 ? compound : TopoDS_Shape());
+}
+#endif
+
+#ifdef HAS_OCC
+bool AllSolids(std::vector<GOCCObject*> occlist)
+{
+	for (GOCCObject* po : occlist)
+	{
+		if (po == nullptr) return false;
+		if (po->GetShape().ShapeType() != TopAbs_SOLID) return false;
+	}
+	return true;
+}
+#endif
+
+#ifdef HAS_OCC
+bool AllShells(std::vector<GOCCObject*> occlist)
+{
+	for (GOCCObject* po : occlist)
+	{
+		if (po == nullptr) return false;
+		if (po->GetShape().ShapeType() != TopAbs_SHELL) return false;
+	}
+	return true;
+}
+#endif
+
+#ifdef HAS_OCC
+TopoDS_Shape ApplySolidUnion(std::vector<GOCCObject*> occlist)
+{
 	// empty compound, as nothing has been added yet
 	BOPAlgo_MakerVolume aBuilder;
 	for (GOCCObject* po : occlist)
 	{
-		TopoDS_Shape& shape = po->GetShape();
-		TopExp_Explorer ex;
-		for (ex.Init(shape, TopAbs_SOLID); ex.More(); ex.Next())
-		{
-			const TopoDS_Solid& solid = TopoDS::Solid(ex.Current());
-			aBuilder.AddArgument(solid);
-		}
+		TopoDS_Shape transformedSolid = TransformedShape(po);
+		aBuilder.AddArgument(transformedSolid);
 	}
 
 	aBuilder.SetIntersect(true);
@@ -557,12 +675,300 @@ GOCCObject* MergeOCCObjects(std::vector<GOCCObject*> occlist)
 	aBuilder.Perform();
 	if (aBuilder.HasErrors())
 	{
-		return nullptr;
+		return TopoDS_Shape();
 	}
 
 	TopoDS_Shape solid = aBuilder.Shape();
+	return solid;
+}
+#endif
+
+#ifdef HAS_OCC
+TopoDS_Shape ApplyShellUnion(std::vector<GOCCObject*> occlist)
+{
+	if (occlist.empty()) return TopoDS_Shape();
+
+	BOPAlgo_Builder builder;
+	for (GOCCObject* po : occlist)
+	{
+		if (po == nullptr) return TopoDS_Shape();
+
+		TopoDS_Shape shape = TransformedShape(po);
+		if (shape.IsNull()) return TopoDS_Shape();
+		builder.AddArgument(shape);
+	}
+
+	builder.Perform();
+	if (builder.HasErrors()) return TopoDS_Shape();
+
+	TopoDS_Shape result = builder.Shape();
+	if (result.IsNull()) return TopoDS_Shape();
+
+	TopoDS_Shape shells = MakeShellsFromFaces(result);
+	if (shells.IsNull()) return TopoDS_Shape();
+
+	return shells;
+}
+#endif
+
+GOCCObject* ApplyBooleanUnion(std::vector<GOCCObject*> occlist)
+{
+#ifdef HAS_OCC
+	TopoDS_Shape shape;
+	if (AllSolids(occlist))
+	{
+		shape = ApplySolidUnion(occlist);
+	}
+	else if (AllShells(occlist))
+	{
+		shape = ApplyShellUnion(occlist);
+	}
+	else return nullptr;
+	if (shape.IsNull()) return nullptr;
+
 	GOCCObject* occ = new GOCCObject;
-	occ->SetShape(solid);
+	occ->SetShape(shape);
+	return occ;
+#else
+	return nullptr;
+#endif
+}
+
+GOCCObject* ApplyBooleanSubtract(std::vector<GOCCObject*> occlist)
+{
+#ifdef HAS_OCC
+	if (occlist.size() < 2) return nullptr;
+	if (occlist[0] == nullptr) return nullptr;
+
+	TopoDS_Shape result = TransformedShape(occlist[0]);
+	if (result.IsNull()) return nullptr;
+
+	for (size_t i = 1; i < occlist.size(); ++i)
+	{
+		if (occlist[i] == nullptr) return nullptr;
+
+		TopoDS_Shape tool = TransformedShape(occlist[i]);
+		if (tool.IsNull()) return nullptr;
+
+		BRepAlgoAPI_Cut cut(result, tool);
+		if (!cut.IsDone() || cut.HasErrors()) return nullptr;
+
+		result = cut.Shape();
+		if (result.IsNull()) return nullptr;
+	}
+
+	GOCCObject* occ = new GOCCObject;
+	occ->SetShape(result);
+	return occ;
+#else
+	return nullptr;
+#endif
+}
+
+GOCCObject* ApplyBooleanIntersect(std::vector<GOCCObject*> occlist)
+{
+#ifdef HAS_OCC
+	if (occlist.size() < 2) return nullptr;
+	if (occlist[0] == nullptr) return nullptr;
+
+	TopoDS_Shape result = TransformedShape(occlist[0]);
+	if (result.IsNull()) return nullptr;
+
+	for (size_t i = 1; i < occlist.size(); ++i)
+	{
+		if (occlist[i] == nullptr) return nullptr;
+
+		TopoDS_Shape tool = TransformedShape(occlist[i]);
+		if (tool.IsNull()) return nullptr;
+
+		BRepAlgoAPI_Common common(result, tool);
+		if (!common.IsDone() || common.HasErrors()) return nullptr;
+
+		result = common.Shape();
+		if (result.IsNull()) return nullptr;
+	}
+
+	GOCCObject* occ = new GOCCObject;
+	occ->SetShape(result);
+	return occ;
+#else
+	return nullptr;
+#endif
+}
+
+GOCCObject* ConvertToOCCObject(GObject* po)
+{
+#ifdef HAS_OCC
+
+	if (dynamic_cast<GPrimitive*>(po)) return CreateOCCObjectFromPrimitive(dynamic_cast<GPrimitive*>(po));
+
+	BRep_Builder B;
+
+	// build the vertices
+	vector<TopoDS_Vertex> vertices;
+	for (int i = 0; i < po->Nodes(); ++i)
+	{
+		GNode* node = po->Node(i);
+		vec3d r = node->LocalPosition();
+
+		TopoDS_Vertex v = BRepBuilderAPI_MakeVertex(gp_Pnt(r.x, r.y, r.z));
+
+		vertices.push_back(v);
+	}
+
+	// build edges
+	vector<TopoDS_Edge> edges;
+	for (int i = 0; i < po->Edges(); ++i)
+	{
+		GEdge* edge = po->Edge(i);
+
+		if (edge->Type() == EDGE_LINE)
+		{
+			int n1 = edge->m_node[0];
+			int n2 = edge->m_node[1];
+			TopoDS_Edge occEdge = BRepBuilderAPI_MakeEdge(vertices[n1], vertices[n2]);
+			if (occEdge.IsNull())
+			{
+				return nullptr;
+			}
+			edges.push_back(occEdge);
+		}
+		else if (edge->Type() == EDGE_3P_CIRC_ARC)
+		{
+			int n1 = edge->m_node[0];
+			int n2 = edge->m_node[1];
+			int n3 = edge->m_cnode[0]; // center node
+			gp_Pnt p1 = BRep_Tool::Pnt(vertices[n1]);
+			gp_Pnt p2 = BRep_Tool::Pnt(vertices[n2]);
+			gp_Pnt center = BRep_Tool::Pnt(vertices[n3]);
+
+			// Define plane of the circle (normal required)
+			gp_Vec ex(1, 0, 0);
+			gp_Vec v1(center, p1);
+			gp_Vec v2(center, p2);
+			gp_Vec normal = v1.Crossed(v2);
+
+			gp_Ax2 axis(center, normal);
+			gp_Circ circ(axis, center.Distance(p1));
+
+			// compute angles
+			double angle1 = ex.Angle(v1);
+
+			if (ex.Crossed(v1).Dot(normal) < 0)
+				angle1 = 2 * M_PI - angle1;
+
+			double angle2 = angle1 + v1.Angle(v2);
+
+			TopoDS_Edge occEdge = BRepBuilderAPI_MakeEdge(circ, angle1, angle2);
+			if (occEdge.IsNull())
+			{
+				return nullptr;
+			}
+			edges.push_back(occEdge);
+		}
+		else
+		{
+			return nullptr; // unsupported edge type
+		}
+	}
+
+	// build faces
+	vector<TopoDS_Face> faces;
+	for (int i = 0; i < po->Faces(); ++i)
+	{
+		GFace* face = po->Face(i);
+
+		if ((face->m_ntype == FACE_POLYGON) || (face->m_ntype == FACE_QUAD))
+		{
+			BRepBuilderAPI_MakeWire makeWire;
+			for (int j = 0; j < face->Edges(); ++j)
+			{
+				int edgeID = face->m_edge[j].nid;
+				int nwn = face->m_edge[j].nwn;
+				if ((edgeID >= 0) && (edgeID < (int)edges.size()))
+				{
+					if (nwn > 0)
+						makeWire.Add(edges[edgeID]);
+					else
+						makeWire.Add(TopoDS::Edge(edges[edgeID].Reversed()));
+				}
+			}
+			if (!makeWire.IsDone())
+				return nullptr;
+
+			TopoDS_Face occFace = BRepBuilderAPI_MakeFace(makeWire.Wire(), Standard_True);
+			if (occFace.IsNull())
+			{
+				return nullptr;
+			}
+			faces.push_back(occFace);
+		}
+		else
+		{
+			BRepBuilderAPI_MakeWire makeWire;
+			for (int j = 0; j < face->Edges(); ++j)
+			{
+				int edgeID = face->m_edge[j].nid;
+				int nwn = face->m_edge[j].nwn;
+				if ((edgeID >= 0) && (edgeID < (int)edges.size()))
+				{
+					if (nwn > 0)
+						makeWire.Add(edges[edgeID]);
+					else
+						makeWire.Add(TopoDS::Edge(edges[edgeID].Reversed()));
+				}
+
+			}
+			if (!makeWire.IsDone())
+			{
+				BRepBuilderAPI_WireError err = makeWire.Error();
+				return nullptr;
+			}
+
+			BRepOffsetAPI_MakeFilling filling;
+
+			for (TopExp_Explorer exp(makeWire.Wire(), TopAbs_EDGE); exp.More(); exp.Next())
+			{
+				filling.Add(TopoDS::Edge(exp.Current()), GeomAbs_C0);
+			}
+
+			filling.Build();
+			if (!filling.IsDone())
+			{
+				return nullptr;
+			}
+
+			TopoDS_Face topoFace = TopoDS::Face(filling.Shape());
+			if (topoFace.IsNull())
+			{
+				return nullptr;
+			}
+
+			faces.push_back(topoFace);
+		}
+	}
+
+	TopoDS_Shell shell;
+	B.MakeShell(shell);
+	for (const TopoDS_Face& face : faces)
+	{
+		B.Add(shell, face);
+	}
+
+	TopoDS_Shape topo = BRepBuilderAPI_MakeSolid(shell);
+	if (topo.IsNull())
+	{
+		return nullptr;
+	}
+
+	// create a new OCC object
+	GOCCObject* occ = new GOCCObject;
+	occ->SetShape(topo);
+
+	// copy some other stuff
+	occ->SetName(po->GetName());
+	occ->GetTransform() = po->GetTransform();
+
 	return occ;
 #else
 	return nullptr;
@@ -587,6 +993,93 @@ bool MinMaxEdgeLength(GOCCObject* po, double& min, double& max)
 			mxedg = fmax(mxedg, length);
 		}
 	}
+	return true;
+#else
+	return false;
+#endif
+}
+
+bool GOCCObject::DeletePart(GPart* pg)
+{
+#ifdef HAS_OCC
+	if (pg == nullptr) return false;
+
+	BRep_Builder builder;
+	TopoDS_Compound result;
+	builder.MakeCompound(result);
+
+	int i = 0;
+	bool found = false;
+	int count = 0;
+	for (TopExp_Explorer ex(GetShape(), TopAbs_SOLID); ex.More(); ex.Next(), ++i)
+	{
+		if (i != pg->GetLocalID())
+		{
+			TopoDS_Solid solid = TopoDS::Solid(ex.Current());
+			builder.Add(result, solid);
+			count++;
+		}
+		else
+		{
+			found = true;
+		}
+	}
+
+	if (!found || count == 0) return false;
+
+	// check for errors
+	if (result.IsNull())
+	{
+		return false;
+	}
+
+	SetShape(result, true);
+
+	return true;
+#else
+	return false;
+#endif
+}
+
+GObject* GOCCObject::Clone()
+{
+#ifdef HAS_OCC
+	BRepBuilderAPI_Copy copy(GetShape());
+	TopoDS_Shape shapeCopy = copy.Shape();
+
+	GOCCObject* po = new GOCCObject;
+	po->SetShape(shapeCopy);
+	po->SetName(GetName());
+	po->GetTransform() = GetTransform();
+	return po;
+#else
+	return nullptr;
+#endif
+}
+
+bool GOCCObject::CollapseTransform()
+{
+#ifdef HAS_OCC
+	TopoDS_Shape  transformedShape = TransformedShape(this);
+	SetShape(transformedShape, false);
+	SetRenderMesh(nullptr);
+	SetFERenderMesh(nullptr);
+	// collapse the mesh' nodes
+	FSMesh* mesh = GetFEMesh();
+	if (mesh)
+	{
+		Transform& transform = GetTransform();
+		for (int i = 0; i < mesh->Nodes(); ++i)
+		{
+			FSNode& node = mesh->Node(i);
+			node.r = transform.LocalToGlobal(node.r);
+		}
+	}
+
+	// reset the transform info
+	GetTransform().Reset();
+
+	if (mesh) mesh->UpdateMesh();
 	return true;
 #else
 	return false;
