@@ -305,7 +305,9 @@ bool CPostDocument::Initialize()
 
 	if (m_glm == nullptr) m_glm = new Post::CGLModel(m_fem); else m_glm->SetFEModel(m_fem);
 
-	m_timeSettings.Defaults();
+	if (!m_MD.IsValid())
+		m_timeSettings.Defaults();
+
 	m_timeSettings.m_start = 0;
 	m_timeSettings.m_end = GetStates() - 1;
 
