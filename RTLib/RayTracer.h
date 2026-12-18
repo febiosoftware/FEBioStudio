@@ -126,6 +126,14 @@ class RayTracer : public GLRenderEngine
 {
 	enum { WIDTH, HEIGHT, SHADOWS, SHADOW_STRENGTH, MULTI_SAMPLE, BACKGROUND, BGCOLOR, BHV_LEVELS };
 
+	enum { MAX_CLIP_PLANES = 6 };
+
+	struct ClipPlane
+	{
+		bool active = false;
+		double plane[4] = { 0,0,0,0 };
+	};
+
 public:
 	RayTracer();
 	~RayTracer();
@@ -283,8 +291,7 @@ private:
 
 	GLRenderEngine::FrontFace front = GLRenderEngine::COUNTER_CLOCKWISE;
 
-	bool useClipPlane = false;
-	double clipPlane[4] = { 0,0,0,0 };
+	ClipPlane clipPlanes[MAX_CLIP_PLANES];
 
 	float pointSize = 1.f;
 
