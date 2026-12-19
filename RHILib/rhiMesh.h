@@ -29,6 +29,7 @@ SOFTWARE.*/
 #include <GLLib/GLMaterial.h>
 #include "rhiTexture.h"
 #include "rhiUtil.h"
+#include <cstdint>
 
 namespace rhi {
 
@@ -133,7 +134,7 @@ namespace rhi {
 	{
 		rhi::SubMesh* subMesh = nullptr;
 		GLMaterial mat;
-		bool doClipping = false;
+		uint32_t clipMask = 0;
 		QMatrix4x4 mvMatrix; // model view
 		MeshShaderResource* sr = nullptr;
 		bool invertFaces = false;

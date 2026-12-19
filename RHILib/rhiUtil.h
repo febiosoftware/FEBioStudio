@@ -155,6 +155,9 @@ namespace rhi {
 				size += it.size;
 			}
 
+			// make sure the size satisfies std140 rules (struct must be multiple of 16 bytes)
+			size = (size + 15) & ~15;
+
 			m_data.resize(size);
 		}
 
