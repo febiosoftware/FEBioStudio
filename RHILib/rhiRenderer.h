@@ -35,14 +35,24 @@ SOFTWARE.*/
 #include "rhiGradientRenderPass.h"
 #include "rhiOverlay.h"
 #include "rhiCanvas.h"
+#include <cstdint>
 #include <chrono>
 using namespace std::chrono;
 using dseconds = duration<double>;
 
+namespace rhi
+{
+	constexpr int MAX_CLIP_PLANES = 6;
+}
+
 class GlobalUniformBlock
 {
 public:
-	enum { PROJMATRIX, LIGHTPOS, LIGHTAMB, LIGHTDIFF, LIGHTSPEC, CLIPPLANE, VIEWPORT_SIZE, LIGHTON, POINTSIZE, ZOFFSET};
+	enum { 
+		PROJMATRIX, 
+		LIGHTPOS, LIGHTAMB, LIGHTDIFF, LIGHTSPEC, 
+		CLIPPLANE1, CLIPPLANE2, CLIPPLANE3, CLIPPLANE4, CLIPPLANE5, CLIPPLANE6,
+		VIEWPORT_SIZE, LIGHTON, POINTSIZE, ZOFFSET};
 
 public:
 	GlobalUniformBlock() {}
@@ -58,7 +68,7 @@ public:
 	void setAmbientColor(GLColor c);
 	void setDiffuseColor(GLColor c);
 	void setSpecularColor(GLColor c);
-	void setClipPlane(const float f[4]);
+	void setClipPlane(int clipPlane, const float f[4]);
 	void setLightEnabled(bool b);
 	void setPointSize(float s);
 	void setZOffset(float z);
@@ -82,6 +92,11 @@ class rhiRenderer : public QObject, public GLRenderEngine
 		double totalSec = 0;
 
 		void update();
+	};
+
+	struct ClipPlane
+	{
+		float plane[4] = {0.f, 0.f, 0.f, 0.f};
 	};
 
 public:
@@ -243,8 +258,8 @@ private:
 	vec3f m_light;
 	QColor m_clearColor;
 	GLMaterial m_currentMat;
-	bool m_clipEnabled = false;
-	float clipPlane[4];
+	uint32_t m_clipPlaneMask = 0;
+	ClipPlane m_clipPlane[rhi::MAX_CLIP_PLANES];
 	bool useEnvMap = false;
 	float m_pointSize = 1.f;
 	float m_lineWidth = 1.f;

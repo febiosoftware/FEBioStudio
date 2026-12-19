@@ -49,7 +49,7 @@ public:
 		m_data.create({
 			{rhi::UniformBlock::MAT4, "mv"},
 			{rhi::UniformBlock::VEC4, "col"},
-			{rhi::UniformBlock::INT , "useClipping"},
+			{rhi::UniformBlock::INT , "clipMask"},
 			{rhi::UniformBlock::INT , "useVertexColor"},
 			{rhi::UniformBlock::FLOAT, "pointSize"},
 			{rhi::UniformBlock::INT , "useDepthBias"}
@@ -78,7 +78,7 @@ public:
 
 		m_data.setMat4(MV, m.mvMatrix);
 		m_data.setVec4(COL, diffuse);
-		m_data.setInt (CLIP, (m.doClipping? 1 : 0));
+		m_data.setInt (CLIP, m.clipMask);
 		m_data.setInt (VCOL, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
 		m_data.setFloat(PSIZE, (m.pointSize < 1.f ? 1.f : m.pointSize));
 		m_data.setInt(DBIAS, (m.depthBias ? 1 : 0));
@@ -120,7 +120,7 @@ public:
 		m_data.create({
 			{rhi::UniformBlock::MAT4, "mv"},
 			{rhi::UniformBlock::VEC4, "col"},
-			{rhi::UniformBlock::INT , "useClipping" },
+			{rhi::UniformBlock::INT , "clipMask" },
 			{rhi::UniformBlock::INT , "useVertexColor" },
 			{rhi::UniformBlock::INT , "useTexture" }
 			});
@@ -149,7 +149,7 @@ public:
 
 		m_data.setMat4(MV, m.mvMatrix);
 		m_data.setVec4(COL, diffuse);
-		m_data.setInt (CLIP, (m.doClipping ? 1 : 0));
+		m_data.setInt (CLIP, m.clipMask);
 		m_data.setInt (VCOL, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
 		m_data.setInt (TEX , (m.mat.diffuseMap == GLMaterial::TEXTURE_1D ? 1 : 0));
 	}
@@ -197,7 +197,7 @@ public:
 			{rhi::UniformBlock::MAT4 , "mv"},
 			{rhi::UniformBlock::VEC4 , "col"},
 			{rhi::UniformBlock::FLOAT, "lineWidth"},
-			{rhi::UniformBlock::INT  , "useClipping" },
+			{rhi::UniformBlock::INT  , "clipMask" },
 			{rhi::UniformBlock::INT  , "useVertexColor" },
 			{rhi::UniformBlock::INT  , "useTexture" },
 			{rhi::UniformBlock::INT  , "useDepthBias" }
@@ -227,7 +227,7 @@ public:
 		m_data.setMat4 (MV, m.mvMatrix);
 		m_data.setVec4 (COL, diffuse);
 		m_data.setFloat(LWIDTH, (m.lineWidth < 1.f ? 1.f : m.lineWidth));
-		m_data.setInt  (CLIP, (m.doClipping ? 1 : 0));
+		m_data.setInt  (CLIP, m.clipMask);
 		m_data.setInt  (VCOL, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
 		m_data.setInt  (TEX , (m.mat.diffuseMap == GLMaterial::TEXTURE_1D ? 1 : 0));
 		m_data.setInt  (DBIAS, (m.depthBias ? 1 : 0));
@@ -275,7 +275,7 @@ public:
 			{rhi::UniformBlock::FLOAT, "reflection"},
 			{rhi::UniformBlock::INT  , "useTexture"},
 			{rhi::UniformBlock::INT  , "useStipple"},
-			{rhi::UniformBlock::INT  , "useClipping"},
+			{rhi::UniformBlock::INT  , "clipMask"},
 			{rhi::UniformBlock::INT  , "useVertexColor"},
 			{rhi::UniformBlock::INT  , "useLighting"},
 			{rhi::UniformBlock::INT  , "frontOnly"},
@@ -317,7 +317,7 @@ public:
 		m_data.setFloat( 6, m.mat.reflection);
 		m_data.setInt  ( 7, (m.mat.diffuseMap == GLMaterial::TEXTURE_1D ? 1 : 0));
 		m_data.setInt  ( 8, ((m.mat.type == GLMaterial::HIGHLIGHT) || (m.mat.type == GLMaterial::GLASS) ? 1 : 0));
-		m_data.setInt  ( 9, (m.doClipping ? 1 : 0));
+		m_data.setInt  ( 9, m.clipMask);
 		m_data.setInt  (10, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
 		m_data.setInt  (11, (m.mat.type == GLMaterial::CONSTANT) || (m.mat.type == GLMaterial::OVERLAY) || (m.mat.type == GLMaterial::HIGHLIGHT) ? 0 : 1);
 		m_data.setInt  (12, (m.mat.frontOnly ? 1 : 0));
@@ -537,7 +537,7 @@ public:
 			{rhi::UniformBlock::MAT4, "mv"},
 			{rhi::UniformBlock::VEC4, "col"},
 			{rhi::UniformBlock::INT, "useStipple"},
-			{rhi::UniformBlock::INT, "useClipping"},
+			{rhi::UniformBlock::INT, "clipMask"},
 			{rhi::UniformBlock::INT, "useLighting"},
 			{rhi::UniformBlock::INT, "useVertexColor"},
 			});
@@ -563,7 +563,7 @@ public:
 		m_data.setMat4(0, m.mvMatrix);
 		m_data.setVec4(1, m.mat.diffuse);
 		m_data.setInt(2, (m.mat.type == GLMaterial::HIGHLIGHT) || (m.mat.type == GLMaterial::GLASS) ? 1 : 0);
-		m_data.setInt(3, (m.doClipping ? 1 : 0));
+		m_data.setInt(3, m.clipMask);
 		m_data.setInt(4, (m.mat.type == GLMaterial::HIGHLIGHT) || (m.mat.type == GLMaterial::CONSTANT) || (m.mat.type == GLMaterial::OVERLAY) ? 0 : 1);
 		m_data.setInt(5, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR) ? 1 : 0);
 	}

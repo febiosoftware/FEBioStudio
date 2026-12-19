@@ -37,7 +37,12 @@ void GlobalUniformBlock::create(QRhi* rhi)
 		{ rhi::UniformBlock::VEC4, "ambient"},
 		{ rhi::UniformBlock::VEC4, "diffuse"},
 		{ rhi::UniformBlock::VEC4, "specColor"},
-		{ rhi::UniformBlock::VEC4, "clipPlane"},
+		{ rhi::UniformBlock::VEC4, "clipPlane1"},
+		{ rhi::UniformBlock::VEC4, "clipPlane2"},
+		{ rhi::UniformBlock::VEC4, "clipPlane3"},
+		{ rhi::UniformBlock::VEC4, "clipPlane4"},
+		{ rhi::UniformBlock::VEC4, "clipPlane5"},
+		{ rhi::UniformBlock::VEC4, "clipPlane6"},
 		{ rhi::UniformBlock::VEC2, "viewport"},
 		{ rhi::UniformBlock::INT , "lightEnabled"},
 		{ rhi::UniformBlock::FLOAT, "pointSize"},
@@ -80,7 +85,11 @@ void GlobalUniformBlock::setSpecularColor(GLColor c)
 	c.toFloat(f);
 	m_ub.setVec4(LIGHTSPEC, f[0], f[1], f[2], f[3]);
 }
-void GlobalUniformBlock::setClipPlane(const float f[4]) { m_ub.setVec4(CLIPPLANE, f[0], f[1], f[2], f[3]); }
+void GlobalUniformBlock::setClipPlane(int n, const float f[4]) 
+{ 
+	if (n >= 0 && n < rhi::MAX_CLIP_PLANES)
+		m_ub.setVec4(CLIPPLANE1 + n, f[0], f[1], f[2], f[3]);
+}
 
 void GlobalUniformBlock::setLightEnabled(bool b)
 {
@@ -410,20 +419,20 @@ void rhiRenderer::renderGMesh(const GLMesh& mesh, bool cacheMesh)
 		{
 			rhi::Mesh* rm = currentVolumePass->addGLMesh(mesh, cacheMesh);
 			if (rm) pm = currentVolumePass->getSubMesh(*rm, -1);
-			if (pm) currentVolumePass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix());
+			if (pm) currentVolumePass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 		}
 	}
 	else if (m_currentMat.type == GLMaterial::OVERLAY)
 	{
 		rhi::Mesh* rm = m_solidOverlayPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidOverlayPass->getSubMesh(*rm, -1);
-		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix());
+		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 	}
 	else
 	{
 		rhi::Mesh* rm = m_solidPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidPass->getSubMesh(*rm, -1);
-		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
+		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
 	}
 
 	if (pm)
@@ -441,13 +450,13 @@ void rhiRenderer::renderGMesh(const GLMesh& mesh, int surfId, bool cacheMesh)
 	{
 		rhi::Mesh* rm = m_solidOverlayPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidOverlayPass->getSubMesh(*rm, surfId);
-		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
+		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
 	}
 	else
 	{
 		rhi::Mesh* rm = m_solidPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidPass->getSubMesh(*rm, surfId);
-		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
+		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
 	}
 
 	if (pm)
@@ -494,7 +503,7 @@ void rhiRenderer::renderGMeshEdges(const GLMesh& mesh, bool cacheMesh)
 	if (rm) lineMesh = pass->getSubMesh(*rm, -1);
 	if (lineMesh)
 	{
-		rhi::MeshRenderItem* item = pass->addRenderItem(lineMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
+		rhi::MeshRenderItem* item = pass->addRenderItem(lineMesh, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 		if (item) { item->lineWidth = lineWidth; item->depthBias = m_depthBias; }
 
 		m_stats.lines += (lineMesh->vertexCount / (wide ? 6 : 2)); // vertices per edge
@@ -518,7 +527,7 @@ void rhiRenderer::renderGMeshEdges(const GLMesh& mesh, int partition, bool cache
 	if (rm) lineMesh = pass->getSubMesh(*rm, partition);
 	if (lineMesh)
 	{
-		rhi::MeshRenderItem* item = pass->addRenderItem(lineMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
+		rhi::MeshRenderItem* item = pass->addRenderItem(lineMesh, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 		if (item) { item->lineWidth = lineWidth; item->depthBias = m_depthBias; }
 
 		m_stats.lines += (lineMesh->vertexCount / (wide ? 6 : 2)); // vertices per edge
@@ -536,7 +545,7 @@ void rhiRenderer::renderGMeshNodes(const GLMesh& mesh, bool cacheMesh)
 	if (rm) pointMesh = pass->getSubMesh(*rm, -1);
 	if (pointMesh)
 	{
-		rhi::MeshRenderItem* item = pass->addRenderItem(pointMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
+		rhi::MeshRenderItem* item = pass->addRenderItem(pointMesh, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 		if (item) { item->pointSize = pixelPointSize(); item->depthBias = m_depthBias; }
 
 		m_stats.points += pointMesh->vertexCount / 6; // six vertices per point sprite
@@ -583,7 +592,7 @@ void rhiRenderer::setTexture(GLTexture3D& tex)
 
 void rhiRenderer::setClipPlane(unsigned int n, const double* v)
 {
-	if (n == 0)
+	if (n < rhi::MAX_CLIP_PLANES)
 	{
 		// Transform to eye coordinates
 		QVector4D N(v[0], v[1], v[2], 0);
@@ -592,26 +601,26 @@ void rhiRenderer::setClipPlane(unsigned int n, const double* v)
 		// TODO: Do I need transpose of modelView?
 		double v3 = v[3] - (modelView(0,3) * Np[0] + modelView(1,3) * Np[1] + modelView(2,3) * Np[2]);
 
-		clipPlane[0] = Np[0];
-		clipPlane[1] = Np[1];
-		clipPlane[2] = Np[2];
-		clipPlane[3] = v3;
+		m_clipPlane[n].plane[0] = Np[0];
+		m_clipPlane[n].plane[1] = Np[1];
+		m_clipPlane[n].plane[2] = Np[2];
+		m_clipPlane[n].plane[3] = v3;
 	}
 }
 
 void rhiRenderer::enableClipPlane(unsigned int n)
 {
-	if (n == 0)
+	if (n < rhi::MAX_CLIP_PLANES)
 	{
-		m_clipEnabled = true;
+		m_clipPlaneMask |= (1 << n);
 	}
 }
 
 void rhiRenderer::disableClipPlane(unsigned int n)
 {
-	if (n == 0)
+	if (n < rhi::MAX_CLIP_PLANES)
 	{
-		m_clipEnabled = false;
+		m_clipPlaneMask &= ~(1 << n);
 	}
 }
 
@@ -740,7 +749,10 @@ void rhiRenderer::finish()
 
 	// set global properties
 	m_global.setLightPosition(m_light);
-	m_global.setClipPlane(clipPlane);
+	for (int i = 0; i < rhi::MAX_CLIP_PLANES; ++i)
+	{
+		m_global.setClipPlane(i, m_clipPlane[i].plane);
+	}
 	m_global.setProjectionMatrix(m_projMatrix);
 	m_global.setZOffset(dz);
 	m_global.setViewportSize(m_viewport[2], m_viewport[3]);

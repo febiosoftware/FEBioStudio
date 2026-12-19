@@ -569,47 +569,56 @@ void RayTracer::addLine(rt::Line& line)
 	// TODO: do frustum clipping
 
 	// process clip plane
-	if (useClipPlane)
+	Point p[3];
+	p[0] = line.point(0);
+	p[1] = line.point(1);
+	for (int n = 0; n < MAX_CLIP_PLANES; ++n)
 	{
-		double* c = clipPlane;
-		Vec3 N(c[0], c[1], c[2]);
-		Vec3* v = line.r;
-		unsigned int ncase = 0;
-		for (int i = 0; i < 2; ++i)
+		if (clipPlanes[n].active)
 		{
-			double l = N * v[i] + c[3];
-			if (l < 0) ncase |= (1 << i);
-		}
+			double* c = clipPlanes[n].plane;
+			Vec3 N(c[0], c[1], c[2]);
 
-		if (ncase == 0) mesh.addLine(line);
-		else if (ncase < 2)
-		{
-			Point p[3];
-			p[0] = line.point(0);
-			p[1] = line.point(1);
+			double l0 = N * p[0].r + c[3];
+			double l1 = N * p[1].r + c[3];
 
-			Vec3 a = v[0];
-			Vec3 b = v[1];
-			Vec3 t = b - a;
-			double D = N * t;
-			if (D != 0)
+			if ((l0 < 0) && (l1 < 0)) return; // both points are outside the clip plane
+			else if ((l0 < 0) && (l1 >= 0))
 			{
-				double l = -(c[3] + N * a) / D;
-				if (l < 0) l = 0;
-				else if (l > 1) l = 1;
-				p[2] = interpolate(p[0], p[1], l);
+				// clip point 0
+				Vec3 t = p[1].r - p[0].r;
+				double D = N * t;
+				if (D != 0)
+				{
+					double l = -(c[3] + N * p[0].r) / D;
+					if (l < 0) l = 0;
+					else if (l > 1) l = 1;
+					p[0] = interpolate(p[0], p[1], l);
+				}
 			}
-
-			rt::Line line_n;
-			line_n.r[0] = p[0].r;
-			line_n.r[1] = p[2].r;
-			line_n.c[0] = p[0].c;
-			line_n.c[1] = p[2].c;
-			if (line_n.process())
-				mesh.addLine(line_n);
+			else if ((l0 >= 0) && (l1 < 0))
+			{
+				// clip point 1
+				Vec3 t = p[1].r - p[0].r;
+				double D = N * t;
+				if (D != 0)
+				{
+					double l = -(c[3] + N * p[0].r) / D;
+					if (l < 0) l = 0;
+					else if (l > 1) l = 1;
+					p[1] = interpolate(p[0], p[1], l);
+				}
+			}
 		}
 	}
-	else mesh.addLine(line);
+
+	rt::Line line_n;
+	line_n.r[0] = p[0].r;
+	line_n.r[1] = p[1].r;
+	line_n.c[0] = p[0].c;
+	line_n.c[1] = p[1].c;
+	if (line_n.process())
+		mesh.addLine(line_n);
 }
 
 void RayTracer::addPoint(rt::Point& point)
@@ -620,18 +629,19 @@ void RayTracer::addPoint(rt::Point& point)
 	// TODO: do frustum clipping
 
 	// process clip plane
-	if (useClipPlane)
+	for (int n = 0; n < MAX_CLIP_PLANES; ++n)
 	{
-		double* c = clipPlane;
-		Vec3 N(c[0], c[1], c[2]);
-		Vec3 v = point.r;
-		unsigned int ncase = 0;
-		double l = N * v + c[3];
-		if (l < 0) ncase |= 1;
-
-		if (ncase == 0) mesh.addPoint(point);
+		if (clipPlanes[n].active)
+		{
+			double* c = clipPlanes[n].plane;
+			Vec3 N(c[0], c[1], c[2]);
+			Vec3 v = point.r;
+			double l = N * v + c[3];
+			if (l < 0) return;
+		}
 	}
-	else mesh.addPoint(point);
+
+	mesh.addPoint(point);
 }
 
 void RayTracer::addTriangle(rt::Tri& tri)
@@ -641,85 +651,113 @@ void RayTracer::addTriangle(rt::Tri& tri)
 
 	// TODO: do frustum clipping
 
-	// process clip plane
-	if (useClipPlane)
+	// process clip planes
+	int ntri = 1;
+	Tri tris[16];
+	tris[0] = tri;
+
+	for (int n = 0; n < MAX_CLIP_PLANES; ++n)
 	{
-		double* c = clipPlane;
-		Vec3 N(c[0], c[1], c[2]);
-		Vec3* v = tri.r;
-		unsigned int ncase = 0;
-		for (int i = 0; i < 3; ++i)
+		if (clipPlanes[n].active)
 		{
-			double l = N * v[i] + c[3];
-			if (l < 0) ncase |= (1 << i);
-		}
+			double* c = clipPlanes[n].plane;
+			Vec3 N(c[0], c[1], c[2]);
 
-		if (ncase == 0) mesh.addTri(tri);
-		else if (ncase < 7)
-		{
-			Point p[6];
-			p[0] = tri.point(0);
-			p[1] = tri.point(1);
-			p[2] = tri.point(2);
-
-			for (int i = 0; i < 3; ++i)
+			int ntri_n = ntri;
+			for (int m=0; m<ntri_n; ++m)
 			{
-				Vec3 a = v[i];
-				Vec3 b = v[(i + 1) % 3];
-				Vec3 t = b - a;
-				double D = N * t;
-				if (D != 0)
+				Tri& tri_m = tris[m];
+				Vec3* v = tri_m.r;
+				unsigned int ncase = 0;
+				for (int i = 0; i < 3; ++i)
 				{
-					double l = -(c[3] + N * a)/D;
-					if (l < 0) l = 0;
-					else if (l > 1) l = 1;
-					p[i+3] = interpolate(p[i], p[(i+1)%3], l);
+					double l = N * v[i] + c[3];
+					if (l < 0) ncase |= (1 << i);
 				}
-			}
 
-			const int* pf = rtLUT[ncase];
-			while (*pf != -1)
-			{
-				rt::Tri tri_n(p[pf[0]], p[pf[1]], p[pf[2]]);
-				tri_n.matid = tri.matid;
-				if (tri_n.process())
-					mesh.addTri(tri_n);
-				pf += 3;
+				if (ncase == 7)
+				{
+					// all points are outside the clip plane
+					// mark this triangle as invalid
+					tri_m.r[0] = tri_m.r[1] = tri_m.r[2] = Vec3(0, 0, 0); // This will force the process() function to return false
+				}
+				else if (ncase < 7)
+				{
+					Point p[6];
+					p[0] = tri_m.point(0);
+					p[1] = tri_m.point(1);
+					p[2] = tri_m.point(2);
+
+					for (int i = 0; i < 3; ++i)
+					{
+						Vec3 a = v[i];
+						Vec3 b = v[(i + 1) % 3];
+						Vec3 t = b - a;
+						double D = N * t;
+						if (D != 0)
+						{
+							double l = -(c[3] + N * a) / D;
+							if (l < 0) l = 0;
+							else if (l > 1) l = 1;
+							p[i + 3] = interpolate(p[i], p[(i + 1) % 3], l);
+						}
+					}
+
+					const int* pf = rtLUT[ncase];
+					int nt = 0; // number of new triangles generated by this clip plane
+					while (*pf != -1)
+					{
+						rt::Tri tri_n(p[pf[0]], p[pf[1]], p[pf[2]]);
+						tri_n.matid = tri.matid;
+
+						if (nt == 0) // first triangle replaces the original triangle
+							tris[m] = tri_n;
+						else if (ntri < 16) // subsequent triangles are added to the list
+							tris[ntri++] = tri_n;
+
+						nt++;
+						pf += 3;
+					}
+				}
 			}
 		}
 	}
-	else mesh.addTri(tri);
+
+	for (int i = 0; i < ntri; ++i)
+		if (tris[i].process())
+			mesh.addTri(tris[i]);
 }
 
 void RayTracer::setClipPlane(unsigned int n, const double* v)
 {
-	if (n == 0)
+	if (n < MAX_CLIP_PLANES)
 	{
 		Vec4 N(v[0], v[1], v[2], 0);
 		gl::Matrix4 mv = currentTransform();
 		Vec4 Np = mv * N;
 		double v3 = v[3] - (mv[0][3] * Np[0] + mv[1][3] * Np[1] + mv[2][3] * Np[2]);
 
-		clipPlane[0] = Np[0];
-		clipPlane[1] = Np[1];
-		clipPlane[2] = Np[2];
-		clipPlane[3] = v3;
+		ClipPlane& cp = clipPlanes[n];
+		cp.plane[0] = Np[0];
+		cp.plane[1] = Np[1];
+		cp.plane[2] = Np[2];
+		cp.plane[3] = v3;
 	}
 }
 
 void RayTracer::enableClipPlane(unsigned int n)
 {
-	if (n == 0)
+	if (n < MAX_CLIP_PLANES)
 	{
-		useClipPlane = true;
+		clipPlanes[n].active = true;
 	}
 }
 
 void RayTracer::disableClipPlane(unsigned int n)
 {
-	if (n == 0)
+	if (n < MAX_CLIP_PLANES)
 	{
-		useClipPlane = false;
+		clipPlanes[n].active = false;
 	}
 }
 

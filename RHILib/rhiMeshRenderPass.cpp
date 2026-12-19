@@ -115,7 +115,7 @@ rhi::SubMesh* rhi::MeshRenderPass::getSubMesh(rhi::Mesh& mesh, int subMeshIndex)
 	return subMesh;
 }
 
-rhi::MeshRenderItem* rhi::MeshRenderPass::addRenderItem(rhi::SubMesh* subMesh, const GLMaterial& mat, bool doClipping, const QMatrix4x4& mvMatrix, bool invertFaces)
+rhi::MeshRenderItem* rhi::MeshRenderPass::addRenderItem(rhi::SubMesh* subMesh, const GLMaterial& mat, uint32_t clipMask, const QMatrix4x4& mvMatrix, bool invertFaces)
 {
 	MeshShaderResource* sr = nullptr;
 
@@ -124,7 +124,7 @@ rhi::MeshRenderItem* rhi::MeshRenderPass::addRenderItem(rhi::SubMesh* subMesh, c
 
 	sr = m_sr[m_srSize++].get();
 
-	m_renderItems.push_back({ subMesh, mat, doClipping, mvMatrix, sr, invertFaces });
+	m_renderItems.push_back({ subMesh, mat, clipMask, mvMatrix, sr, invertFaces });
 	return &m_renderItems.back();
 }
 
