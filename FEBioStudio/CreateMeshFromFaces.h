@@ -28,17 +28,16 @@ SOFTWARE.*/
 
 // Creates a quad-dominant shell mesh (using NetGen) of the selected faces of an OCC (e.g. STEP) object.
 // The result is added to the model as a new shell object, which can then be extruded or swept.
-class CShellMeshFacesTool : public CBasicTool
+class CCreateMeshMeshFromFacesTool : public CBasicTool
 {
 	Q_OBJECT
 
 public:
-	CShellMeshFacesTool(CMainWindow* wnd);
+	CCreateMeshMeshFromFacesTool(CMainWindow* wnd);
 
 	bool OnApply() override;
 
 private:
 	double	m_elemSize;		// max element size (<= 0 --> use the parent object's mesher setting)
 	bool	m_quad;			// quad dominant (otherwise pure triangles)
-	bool	m_hideSource;	// hide the original object after creating the shell
 };

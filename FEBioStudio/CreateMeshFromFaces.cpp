@@ -24,7 +24,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.*/
 #include "stdafx.h"
-#include "ShellMeshFacesTool.h"
+#include "CreateMeshFromFaces.h"
 #include "ModelDocument.h"
 #include "MainWindow.h"
 #include "Commands.h"
@@ -39,22 +39,20 @@ SOFTWARE.*/
 #include <QApplication>
 #include <QMessageBox>
 
-CShellMeshFacesTool::CShellMeshFacesTool(CMainWindow* wnd) : CBasicTool(wnd, "Shell Mesh Faces", HAS_APPLY_BUTTON)
+CCreateMeshMeshFromFacesTool::CCreateMeshMeshFromFacesTool(CMainWindow* wnd) : CBasicTool(wnd, "Create Mesh from Faces", HAS_APPLY_BUTTON)
 {
 	m_elemSize = 0.0;
 	m_quad = true;
-	m_hideSource = true;
 	SetApplyButtonText("Mesh");
 	addDoubleProperty(&m_elemSize, "max element size (0 = use object's mesher)");
 	addBoolProperty(&m_quad, "quad dominant");
-	addBoolProperty(&m_hideSource, "hide original object");
 	SetInfo("Select one or more faces of any object, then press Mesh. "
 		"A new shell object with a NetGen quad-dominant mesh of those faces is created. "
 		"Faces of CAD (STEP/BREP) objects are meshed exactly; for other objects, planar faces are rebuilt as CAD faces, "
 		"and curved faces are meshed from their triangulation.");
 }
 
-bool CShellMeshFacesTool::OnApply()
+bool CCreateMeshMeshFromFacesTool::OnApply()
 {
 	CModelDocument* doc = GetMainWindow()->GetModelDocument();
 	if ((doc == nullptr) || !doc->IsValid())
@@ -219,12 +217,11 @@ bool CShellMeshFacesTool::OnApply()
 	newObj->SetName(name.toStdString());
 	newObj->CopyTransform(po);
 
-	CCmdGroup* cmd = new CCmdGroup("Shell mesh faces");
+	CCmdGroup* cmd = new CCmdGroup("Create Mesh from Faces");
 	cmd->AddCommand(new CCmdAddAndSelectObject(doc->GetGModel(), newObj));
-	if (m_hideSource) cmd->AddCommand(new CCmdHideObject(po));
 	doc->DoCommand(cmd, name.toStdString());
 
-	QMessageBox::information(GetMainWindow(), "Shell Mesh Faces",
+	QMessageBox::information(GetMainWindow(), "Create Mesh from Faces",
 		QString("Created %1 (%2 elements)").arg(name).arg(nelems));
 	return true;
 }
