@@ -1357,13 +1357,14 @@ class CRayTracerThread : public CustomThread
 public:
 	CRayTracerThread(GLScene* scene, GLContext rc, QImage* img, RayTracer* rayTracer) : m_img(img), m_scene(scene), m_rc(rc) 
 	{
+		assert(m_rc.m_settings);
 		m_rayTracer = rayTracer;
 	}
 
 	void run() Q_DECL_OVERRIDE
 	{
 	
-		vec3f lp = m_rc.m_settings.m_light; lp.Normalize();
+		vec3f lp = m_rc.m_settings->m_light; lp.Normalize();
 
 		m_rayTracer->start();
 		m_rayTracer->setLightPosition(0, lp);
@@ -1433,12 +1434,12 @@ void CMainWindow::on_actionRayTrace_triggered()
 
 		GLContext rc;
 		GLViewSettings& view = GetGLView()->GetViewSettings();
-		rc.m_settings = view;
+		rc.m_settings = &view;
 		rc.m_cam = &cam;
 		QImage img(W, H, QImage::Format_ARGB32);
 
 		rayTracer->setProjection(cam.GetFOV(), cam.GetNearPlane(), cam.GetFarPlane());
-		rayTracer->setClearColor(rc.m_settings.m_col1);
+		rayTracer->setClearColor(rc.m_settings->m_col1);
 		rayTracer->setLightEnabled(0, view.m_bLighting);
 
 		CRayTracerThread* render_thread = new CRayTracerThread(scene, rc, &img, rayTracer.get());

@@ -75,11 +75,11 @@ bool IntersectQuad(const Ray& ray, const Quad& quad, Intersection& q);
 bool FastIntersectQuad(const Ray& ray, const Quad& quad, Intersection& q);
 
 //-----------------------------------------------------------------------------
-bool FindFaceIntersection(const Ray& ray, const FSMeshBase& mesh, Intersection& q);
+bool FindFaceIntersection(const Ray& ray, const FSMeshBase& mesh, Intersection& q, std::function<bool(const vec3d&)> pred = nullptr);
 bool FindFaceIntersection(const Ray& ray, const GLMesh& mesh, Intersection& q);
 bool FindFaceIntersection(const Ray& ray, const FSMeshBase& mesh, const FSFace& face, Intersection& q);
 
 bool RayIntersectFace(const Ray& ray, int faceType, vec3d* rn, Intersection& q);
 
 //-----------------------------------------------------------------------------
-bool FindElementIntersection(const Ray& ray, const FSMesh& mesh, Intersection& q, bool selectionState = false);
+bool FindElementIntersection(const Ray& ray, const FSMesh& mesh, Intersection& q, bool selectionState = false, std::function<bool(const vec3d&)> pred = nullptr);

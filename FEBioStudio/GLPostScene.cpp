@@ -46,12 +46,23 @@ void GLPostPlaneCutItem::render(GLRenderEngine& re, GLContext& rc)
 	CGLModel& gm = *m_scene->GetGLModel();
 	GPlotList& PL = gm.GetPlotList();
 
+	// we need to match the context settings for the plane cuts
+	rc.m_settings->m_clipRegion.clear();
+
 	// clear all clipping planes
 	CGLPlaneCutPlot::ClearClipPlanes(re);
 	for (int i = 0; i < (int)PL.Size(); ++i)
 	{
 		CGLPlaneCutPlot* p = dynamic_cast<CGLPlaneCutPlot*>(PL[i]);
-		if (p && p->IsActive()) p->Activate(true);
+		if (p && p->IsActive())
+		{
+			p->Activate(true);
+			if (i < GLViewSettings::MAX_PLANE_CUTS)
+			{
+				rc.m_settings->m_clipRegion.setActive(i, true);
+				p->GetNormalizedEquations(rc.m_settings->m_clipRegion.planeCut[i].plane);
+			}
+		}
 	}
 
 	Post::CGLPlaneCutPlot::EnableClipPlanes(re);
@@ -112,7 +123,7 @@ void GLPostModelItem::render(GLRenderEngine& re, GLContext& rc)
 	Post::CGLModel* glm = m_scene->GetGLModel();
 	if (glm == nullptr) return;
 
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 
 	glm->m_nrender = vs.m_nrender + 1;
 	glm->m_bnorm = vs.m_bnorm;
@@ -154,12 +165,12 @@ void GLPostModelItem::RenderModel(GLRenderEngine& re, GLContext& rc)
 	Post::CGLModel& glm = *m_scene->GetGLModel();
 
 	// set the render interior nodes flag
-	glm.RenderInteriorNodes(rc.m_settings.m_bext == false);
+	glm.RenderInteriorNodes(rc.m_settings->m_bext == false);
 
 	// get the FE model
 	FEPostModel* fem = m_scene->GetFSModel();
 
-	glm.m_bshowMesh = rc.m_settings.m_bmesh;
+	glm.m_bshowMesh = rc.m_settings->m_bmesh;
 
 	int mode = glm.GetSelectionType();
 
@@ -179,7 +190,7 @@ void GLPostModelItem::RenderModel(GLRenderEngine& re, GLContext& rc)
 	}
 
 	// render outline
-	if (rc.m_settings.m_bfeat || (rc.m_settings.m_nrender == RENDER_WIREFRAME))
+	if (rc.m_settings->m_bfeat || (rc.m_settings->m_nrender == RENDER_WIREFRAME))
 	{
 		RenderOutline(re, rc);
 	}
@@ -260,7 +271,7 @@ void GLPostModelItem::RenderNodes(GLRenderEngine& re, GLContext& rc)
 		}
 	}
 
-	float fsize = rc.m_settings.m_node_size;
+	float fsize = rc.m_settings->m_node_size;
 	re.setPointSize(fsize);
 
 	// render all unselected tagged nodes
@@ -327,9 +338,9 @@ void GLPostModelItem::RenderFaces(GLRenderEngine& re, GLContext& rc)
 	Post::FEPostModel* ps = m_scene->GetFSModel();
 	bool colorMapEnabled = glm.GetColorMap()->IsActive();
 
-	int defaultRenderMode = rc.m_settings.m_nrender;
+	int defaultRenderMode = rc.m_settings->m_nrender;
 
-	bool frontOnly = rc.m_settings.m_identifyBackfacing;
+	bool frontOnly = rc.m_settings->m_identifyBackfacing;
 
 	CPostObject* po = glm.GetPostObject();
 	if (po == nullptr) return;
@@ -414,8 +425,8 @@ void GLPostModelItem::RenderElems(GLRenderEngine& re, GLContext& rc)
 	Post::FEPostModel* ps = m_scene->GetFSModel();
 	bool colorMapEnabled = glm.GetColorMap()->IsActive();
 
-	int defaultRenderMode = rc.m_settings.m_nrender;
-	bool frontOnly = rc.m_settings.m_identifyBackfacing;
+	int defaultRenderMode = rc.m_settings->m_nrender;
+	bool frontOnly = rc.m_settings->m_identifyBackfacing;
 
 	CPostObject* po = glm.GetPostObject();
 	if (po == nullptr) return;
@@ -645,7 +656,7 @@ void GLPostModelItem::RenderOutline(GLRenderEngine& re, GLContext& rc)
 
 	re.renderGMeshEdges(*pm);
 
-	if (rc.m_settings.m_nrender == RENDER_WIREFRAME)
+	if (rc.m_settings->m_nrender == RENDER_WIREFRAME)
 	{
 		Transform T;
 		re.setColor(GLColor(32, 0, 0));
@@ -708,7 +719,7 @@ void GLPostModelItem::RenderDiscreteAsLines(GLRenderEngine& re, GLContext& rc)
 	if (ps == nullptr) return;
 
 	float lineWidth = re.lineWidth();
-	re.setLineWidth(rc.m_settings.m_line_size);
+	re.setLineWidth(rc.m_settings->m_line_size);
 
 	Post::CGLModel& gm = *m_scene->GetGLModel();
 	if (gm.GetActiveMesh() == nullptr) return;
@@ -1048,8 +1059,8 @@ void GLPostObjectItem::render(GLRenderEngine& re, GLContext& rc)
 
 	re.setMaterial(GLMaterial::OVERLAY, GLColor::Black());
 
-	bool renderRB = rc.m_settings.m_brigid;
-	bool renderRJ = rc.m_settings.m_bjoint;
+	bool renderRB = rc.m_settings->m_brigid;
+	bool renderRJ = rc.m_settings->m_bjoint;
 
 	for (int i = 0; i < fem->PointObjects(); ++i)
 	{
@@ -1183,7 +1194,7 @@ void CGLPostScene::Render(GLRenderEngine& engine, GLContext& rc)
 	// we need to update the tracking target before we position the camera
 	if (m_btrack) UpdateTracking();
 
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 
 	GLColor c1, c2;
 	GLRenderEngine::GradientType orient = GLRenderEngine::HORIZONTAL;
@@ -1215,7 +1226,7 @@ void CGLPostScene::Render(GLRenderEngine& engine, GLContext& rc)
 	}
 
 	ClearTags();
-	if (rc.m_settings.m_bTags) CreateTags(rc);
+	if (rc.m_settings->m_bTags) CreateTags(rc);
 }
 
 void CGLPostScene::BuildScene()
@@ -1247,7 +1258,7 @@ void CGLPostScene::BuildScene()
 
 void CGLPostScene::CreateTags(GLContext& rc)
 {
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 
 	CGLModel& gm = *m_doc->GetGLModel();
 	GObject* po = gm.GetPostObject();

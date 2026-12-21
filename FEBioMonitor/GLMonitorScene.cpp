@@ -73,7 +73,7 @@ void CGLMonitorScene::RenderTags(GLContext& rc)
 {
 	ClearTags();
 
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 
 	GObject* po = m_fmdoc->GetActiveObject();
 	if (po == nullptr) return;
