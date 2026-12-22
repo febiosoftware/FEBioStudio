@@ -31,6 +31,7 @@ SOFTWARE.*/
 class GObject;
 class FSMeshBase;
 class GOCCObject;
+class FSMesh;
 
 // A triangulated patch of a geometry object's face (object-local coordinates).
 struct FacePatch
@@ -63,3 +64,9 @@ bool IsPlanarPatch(const FacePatch& patch, vec3d& center, vec3d& normal, double 
 // a shell and return it as a new GOCCObject. Returns nullptr if any patch is not planar, if the boundary
 // can't be resolved, or if OCC is not available. errMsg (optional) receives the reason.
 GOCCObject* BuildPlanarOCCShell(const std::vector<FacePatch>& patches, std::string* errMsg = nullptr);
+
+// Convert a triangulated patch into a shell mesh. If quad is true, adjacent triangles are greedily merged
+// into well-shaped convex quads (best-shaped pairs first); unpaired triangles are kept. If quad is false
+// the triangles are copied unchanged. No element size control (the patch's triangulation is reused),
+// but it works for open surfaces too. The caller owns the returned mesh.
+FSMesh* PairTrianglesToQuads(const FacePatch& patch, bool quad);

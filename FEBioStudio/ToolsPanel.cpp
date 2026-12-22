@@ -31,6 +31,7 @@ SOFTWARE.*/
 #include "ScalarFieldTool.h"
 #include "SurfaceMeshSizeTool.h"
 #include "CreateMeshFromFaces.h"
+#include "PairTrianglesToQuadsTool.h"
 #include "EditDataFieldTool.h"
 #include "PlaneCutTool.h"
 #include "FiberGeneratorTool.h"
@@ -83,7 +84,8 @@ void CToolsPanel::initTools()
 	tools.push_back(new CMeshMorphTool      (wnd));
 	tools.push_back(new CExtrudeMapTool     (wnd));
 	tools.push_back(new CSurfaceMeshSizeTool(wnd));
-	tools.push_back(new CCreateMeshMeshFromFacesTool (wnd));
+	tools.push_back(new CCreateMeshFromFacesTool (wnd));
+	tools.push_back(new CPairTrianglesToQuadsTool (wnd));
 	tools.push_back(new CCurveToBeamTool    (wnd));
 	tools.push_back(new CAlignMeshMOITool   (wnd));
 	tools.push_back(new CFindIntersectionsTool(wnd));

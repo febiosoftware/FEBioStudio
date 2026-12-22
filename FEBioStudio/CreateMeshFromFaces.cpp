@@ -39,7 +39,7 @@ SOFTWARE.*/
 #include <QApplication>
 #include <QMessageBox>
 
-CCreateMeshMeshFromFacesTool::CCreateMeshMeshFromFacesTool(CMainWindow* wnd) : CBasicTool(wnd, "Create Mesh from Faces", HAS_APPLY_BUTTON)
+CCreateMeshFromFacesTool::CCreateMeshFromFacesTool(CMainWindow* wnd) : CBasicTool(wnd, "Create Mesh from Faces", HAS_APPLY_BUTTON)
 {
 	m_elemSize = 0.0;
 	m_quad = true;
@@ -52,7 +52,7 @@ CCreateMeshMeshFromFacesTool::CCreateMeshMeshFromFacesTool(CMainWindow* wnd) : C
 		"and curved faces are meshed from their triangulation.");
 }
 
-bool CCreateMeshMeshFromFacesTool::OnApply()
+bool CCreateMeshFromFacesTool::OnApply()
 {
 	CModelDocument* doc = GetMainWindow()->GetModelDocument();
 	if ((doc == nullptr) || !doc->IsValid())

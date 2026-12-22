@@ -30,6 +30,7 @@ SOFTWARE.*/
 #include <GLLib/GLMesh.h>
 #include <MeshLib/FSMeshBase.h>
 #include <MeshLib/FSFace.h>
+#include <MeshLib/FSMesh.h>
 #include <map>
 #include <tuple>
 #include <set>
@@ -388,4 +389,116 @@ GOCCObject* BuildPlanarOCCShell(const std::vector<FacePatch>& patches, std::stri
 #else
 	return fail("OpenCascade support is not available in this build.");
 #endif
+}
+
+FSMesh* PairTrianglesToQuads(const FacePatch& P, bool quad)
+{
+	const int NT = P.Triangles();
+	std::vector<int> partner(NT, -1);		// triangle --> partner triangle
+	std::vector<int> quadNodes(NT * 4, -1);	// quad node ordering stored with the first triangle
+
+	if (quad)
+	{
+		// directed edge (a,b) --> triangle
+		std::map<std::pair<int, int>, int> dedge;
+		for (int t = 0; t < NT; ++t)
+			for (int k = 0; k < 3; ++k)
+				dedge[{ P.tri[3 * t + k], P.tri[3 * t + (k + 1) % 3] }] = t;
+
+		struct Cand { double score; int t1, t2; int q[4]; };
+		std::vector<Cand> cands;
+		const double dmax = 50.0 * 3.14159265358979 / 180.0;	// max deviation of a corner from 90 degrees
+		for (int t1 = 0; t1 < NT; ++t1)
+		{
+			for (int k = 0; k < 3; ++k)
+			{
+				int u = P.tri[3 * t1 + k], v = P.tri[3 * t1 + (k + 1) % 3], w1 = P.tri[3 * t1 + (k + 2) % 3];
+				auto it = dedge.find({ v, u });
+				if (it == dedge.end()) continue;
+				int t2 = it->second;
+				if (t2 <= t1) continue;
+				int w2 = -1;
+				for (int j = 0; j < 3; ++j)
+				{
+					int a = P.tri[3 * t2 + j];
+					if ((a != u) && (a != v)) w2 = a;
+				}
+				if (w2 < 0) continue;
+
+				int q[4] = { u, w2, v, w1 };
+				vec3d n = (P.pts[v] - P.pts[u]) ^ (P.pts[w1] - P.pts[u]);
+				double nl = n.norm();
+				if (nl == 0) continue;
+				n /= nl;
+
+				bool ok = true;
+				double worst = 0;
+				for (int c = 0; c < 4 && ok; ++c)
+				{
+					vec3d a = P.pts[q[(c + 3) % 4]] - P.pts[q[c]];
+					vec3d b = P.pts[q[(c + 1) % 4]] - P.pts[q[c]];
+					double la = a.norm(), lb = b.norm();
+					if ((la == 0) || (lb == 0)) { ok = false; break; }
+					// interior angle at corner c (convexity: b x a must point along n)
+					double sn = ((b ^ a) * n) / (la * lb);
+					double cs = (a * b) / (la * lb);
+					if (sn <= 0) { ok = false; break; }
+					double ang = std::atan2(sn, cs);
+					worst = std::max(worst, std::fabs(ang - 0.5 * 3.14159265358979));
+				}
+				if (!ok || (worst > dmax)) continue;
+
+				Cand cd; cd.score = worst; cd.t1 = t1; cd.t2 = t2;
+				for (int c = 0; c < 4; ++c) cd.q[c] = q[c];
+				cands.push_back(cd);
+			}
+		}
+		std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.score < b.score; });
+		for (const Cand& cd : cands)
+		{
+			if ((partner[cd.t1] != -1) || (partner[cd.t2] != -1)) continue;
+			partner[cd.t1] = cd.t2; partner[cd.t2] = cd.t1;
+			for (int c = 0; c < 4; ++c) quadNodes[cd.t1 * 4 + c] = cd.q[c];
+		}
+	}
+
+	// count elements
+	int ne = 0;
+	for (int t = 0; t < NT; ++t)
+	{
+		if (partner[t] == -1) ne++;
+		else if (quadNodes[t * 4] != -1) ne++;
+	}
+
+	FSMesh* mesh = new FSMesh();
+	mesh->Create((int)P.pts.size(), ne, ne, 0);
+	for (size_t i = 0; i < P.pts.size(); ++i) mesh->Node((int)i).r = P.pts[i];
+
+	int e = 0;
+	for (int t = 0; t < NT; ++t)
+	{
+		bool isQuad = (partner[t] != -1);
+		if (isQuad && (quadNodes[t * 4] == -1)) continue;	// the second triangle of a pair
+
+		FSFace& face = mesh->Face(e);
+		FSElement& el = mesh->Element(e);
+		face.m_gid = 0;
+		el.m_gid = 0;
+		if (isQuad)
+		{
+			face.SetType(FE_FACE_QUAD4);
+			el.SetType(FE_QUAD4);
+			for (int k = 0; k < 4; ++k) face.n[k] = el.m_node[k] = quadNodes[t * 4 + k];
+		}
+		else
+		{
+			face.SetType(FE_FACE_TRI3);
+			el.SetType(FE_TRI3);
+			for (int k = 0; k < 3; ++k) face.n[k] = el.m_node[k] = P.tri[3 * t + k];
+			face.n[3] = el.m_node[3] = face.n[2];
+		}
+		e++;
+	}
+	mesh->BuildMesh();
+	return mesh;
 }
