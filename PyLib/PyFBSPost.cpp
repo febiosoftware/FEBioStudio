@@ -483,9 +483,10 @@ void init_FBSPost(py::module& m)
         .def_readonly("node_values", &EDGEDATA::m_nv, DOC(Post, EDGEDATA, m_nv));
 
 	py::class_<ELEMDATA>(post, "ElementData", DOC(Post, ELEMDATA))
-        .def_readonly("val", &ELEMDATA::m_val, DOC(Post, ELEMDATA, m_val))
-        .def_readonly("state", &ELEMDATA::m_state, DOC(Post, ELEMDATA, m_state))
-        .def_readonly("shell_thickness", &ELEMDATA::m_h, DOC(Post, ELEMDATA, m_h));
+		.def_readonly("val", &ELEMDATA::m_val, DOC(Post, ELEMDATA, m_val))
+		.def_readonly("state", &ELEMDATA::m_state, DOC(Post, ELEMDATA, m_state));
+	// NOTE: Commented this out since shell thickness is now stored as a vector in FEState, not as a fixed-size array in ELEMDATA.
+//        .def_readonly("shell_thickness", &ELEMDATA::m_h, DOC(Post, ELEMDATA, m_h));
 
 	py::class_<FACEDATA>(post, "FaceData", DOC(Post, FACEDATA))
         .def_readonly("val", &FACEDATA::m_val, DOC(Post, FACEDATA, m_val))

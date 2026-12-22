@@ -37,7 +37,13 @@ void GlobalUniformBlock::create(QRhi* rhi)
 		{ rhi::UniformBlock::VEC4, "ambient"},
 		{ rhi::UniformBlock::VEC4, "diffuse"},
 		{ rhi::UniformBlock::VEC4, "specColor"},
-		{ rhi::UniformBlock::VEC4, "clipPlane"},
+		{ rhi::UniformBlock::VEC4, "clipPlane1"},
+		{ rhi::UniformBlock::VEC4, "clipPlane2"},
+		{ rhi::UniformBlock::VEC4, "clipPlane3"},
+		{ rhi::UniformBlock::VEC4, "clipPlane4"},
+		{ rhi::UniformBlock::VEC4, "clipPlane5"},
+		{ rhi::UniformBlock::VEC4, "clipPlane6"},
+		{ rhi::UniformBlock::VEC2, "viewport"},
 		{ rhi::UniformBlock::INT , "lightEnabled"},
 		{ rhi::UniformBlock::FLOAT, "pointSize"},
 		{ rhi::UniformBlock::FLOAT, "zOffset"}
@@ -46,6 +52,7 @@ void GlobalUniformBlock::create(QRhi* rhi)
 	m_ub.setVec4(LIGHTSPEC, GLColor::White());
 	m_ub.setVec4(LIGHTDIFF, GLColor::White());
 	m_ub.setVec4(LIGHTAMB, GLColor(50, 50, 50));
+	m_ub.setVec2(VIEWPORT_SIZE, vec2f(1.f, 1.f));
 	m_ub.setInt(LIGHTON, 1);
 	m_ub.setFloat(POINTSIZE, 1.0f);
 	m_ub.setFloat(ZOFFSET, 0.0f);
@@ -78,7 +85,11 @@ void GlobalUniformBlock::setSpecularColor(GLColor c)
 	c.toFloat(f);
 	m_ub.setVec4(LIGHTSPEC, f[0], f[1], f[2], f[3]);
 }
-void GlobalUniformBlock::setClipPlane(const float f[4]) { m_ub.setVec4(CLIPPLANE, f[0], f[1], f[2], f[3]); }
+void GlobalUniformBlock::setClipPlane(int n, const float f[4]) 
+{ 
+	if (n >= 0 && n < rhi::MAX_CLIP_PLANES)
+		m_ub.setVec4(CLIPPLANE1 + n, f[0], f[1], f[2], f[3]);
+}
 
 void GlobalUniformBlock::setLightEnabled(bool b)
 {
@@ -95,6 +106,11 @@ void GlobalUniformBlock::setZOffset(float z)
 {
 	if (z < 0.0f) z = 0.0f;
 	m_ub.setFloat(ZOFFSET, z);
+}
+
+void GlobalUniformBlock::setViewportSize(int w, int h)
+{
+	m_ub.setVec2(VIEWPORT_SIZE, vec2f((float)w, (float)h));
 }
 
 void GlobalUniformBlock::update(QRhiResourceUpdateBatch* u)
@@ -158,6 +174,13 @@ void rhiRenderer::init()
 	m_lineOverlayPass->setDepthTest(false);
 	m_lineOverlayPass->create(m_sc, m_global.get(), &m_tex1D);
 
+	m_wideLinePass.reset(new WideLineRenderPass(m_rhi));
+	m_wideLinePass->create(m_sc, m_global.get(), &m_tex1D);
+
+	m_wideLineOverlayPass.reset(new WideLineRenderPass(m_rhi));
+	m_wideLineOverlayPass->setDepthTest(false);
+	m_wideLineOverlayPass->create(m_sc, m_global.get(), &m_tex1D);
+
 	m_pointPass.reset(new PointRenderPass(m_rhi));
 	m_pointPass->create(m_sc, m_global.get());
 
@@ -189,6 +212,8 @@ void rhiRenderer::clearCache()
 	if (m_solidOverlayPass) m_solidOverlayPass->clearCache();
 	if (m_linePass ) m_linePass ->clearCache();
 	if (m_lineOverlayPass) m_lineOverlayPass->clearCache();
+	if (m_wideLinePass) m_wideLinePass->clearCache();
+	if (m_wideLineOverlayPass) m_wideLineOverlayPass->clearCache();
 	if (m_pointPass) m_pointPass->clearCache();
 	if (m_pointOverlayPass) m_pointOverlayPass->clearCache();
 	for (auto& it : m_volumeRenderPass) it.second->clearCache();
@@ -212,6 +237,8 @@ GLRenderStats rhiRenderer::GetRenderStats() const
 	stats.cachedObjects += m_solidOverlayPass->cachedMeshes();
 	stats.cachedObjects += m_linePass->cachedMeshes();
 	stats.cachedObjects += m_lineOverlayPass->cachedMeshes();
+	stats.cachedObjects += m_wideLinePass->cachedMeshes();
+	stats.cachedObjects += m_wideLineOverlayPass->cachedMeshes();
 	stats.cachedObjects += m_pointPass->cachedMeshes();
 	stats.cachedObjects += m_pointOverlayPass->cachedMeshes();
 
@@ -234,6 +261,8 @@ void rhiRenderer::clearUnusedCache()
 	m_solidOverlayPass->clearUnusedCache();
 	m_linePass->clearUnusedCache();
 	m_lineOverlayPass->clearUnusedCache();
+	m_wideLinePass->clearUnusedCache();
+	m_wideLineOverlayPass->clearUnusedCache();
 	m_pointPass->clearUnusedCache();
 	m_pointOverlayPass->clearUnusedCache();
 
@@ -255,6 +284,8 @@ void rhiRenderer::deleteCachedMesh(GLMesh* gm)
 	m_solidOverlayPass->removeCachedMesh(gm);
 	m_linePass->removeCachedMesh(gm);
 	m_lineOverlayPass->removeCachedMesh(gm);
+	m_wideLinePass->removeCachedMesh(gm);
+	m_wideLineOverlayPass->removeCachedMesh(gm);
 	m_pointPass->removeCachedMesh(gm);
 	m_pointOverlayPass->removeCachedMesh(gm);
 
@@ -313,7 +344,15 @@ void rhiRenderer::setLightEnabled(unsigned int lightIndex, bool b)
 
 void rhiRenderer::setPointSize(float s)
 {
+	if (s < 1.f) s = 1.f;
+	m_pointSize = s;
 	m_global.setPointSize(s);
+}
+
+void rhiRenderer::setLineWidth(float w)
+{
+	if (w < 1.f) w = 1.f;
+	m_lineWidth = w;
 }
 
 void rhiRenderer::setProjection(double fov, double fnear, double far)
@@ -380,20 +419,20 @@ void rhiRenderer::renderGMesh(const GLMesh& mesh, bool cacheMesh)
 		{
 			rhi::Mesh* rm = currentVolumePass->addGLMesh(mesh, cacheMesh);
 			if (rm) pm = currentVolumePass->getSubMesh(*rm, -1);
-			if (pm) currentVolumePass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix());
+			if (pm) currentVolumePass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 		}
 	}
 	else if (m_currentMat.type == GLMaterial::OVERLAY)
 	{
 		rhi::Mesh* rm = m_solidOverlayPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidOverlayPass->getSubMesh(*rm, -1);
-		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix());
+		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix());
 	}
 	else
 	{
 		rhi::Mesh* rm = m_solidPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidPass->getSubMesh(*rm, -1);
-		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
+		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
 	}
 
 	if (pm)
@@ -411,13 +450,13 @@ void rhiRenderer::renderGMesh(const GLMesh& mesh, int surfId, bool cacheMesh)
 	{
 		rhi::Mesh* rm = m_solidOverlayPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidOverlayPass->getSubMesh(*rm, surfId);
-		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
+		if (pm) m_solidOverlayPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
 	}
 	else
 	{
 		rhi::Mesh* rm = m_solidPass->addGLMesh(mesh, cacheMesh);
 		if (rm) pm = m_solidPass->getSubMesh(*rm, surfId);
-		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipEnabled, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
+		if (pm) m_solidPass->addRenderItem(pm, m_currentMat, m_clipPlaneMask, modelViewMatrix(), m_frontFace == FrontFace::CLOCKWISE);
 	}
 
 	if (pm)
@@ -426,27 +465,48 @@ void rhiRenderer::renderGMesh(const GLMesh& mesh, int surfId, bool cacheMesh)
 	}
 }
 
+// The point size and line width are specified in logical (device-independent) pixels.
+// These functions convert them to physical pixels, so that points and lines appear
+// the same size on standard and high-DPI (e.g. Retina) displays.
+float rhiRenderer::pixelPointSize() const
+{
+	float s = (float)(m_pointSize * (m_dpr > 0 ? m_dpr : 1.0));
+	return (s < 1.f ? 1.f : s);
+}
+
+float rhiRenderer::pixelLineWidth() const
+{
+	float w = (float)(m_lineWidth * (m_dpr > 0 ? m_dpr : 1.0));
+	return (w < 1.f ? 1.f : w);
+}
+
+rhi::MeshRenderPass* rhiRenderer::linePass(bool wide, bool overlay)
+{
+	if (wide) return (overlay ? m_wideLineOverlayPass.get() : m_wideLinePass.get());
+	return (overlay ? m_lineOverlayPass.get() : m_linePass.get());
+}
+
 void rhiRenderer::renderGMeshEdges(const GLMesh& mesh, bool cacheMesh)
 {
 	if (mesh.Edges() == 0) return;
 
-	rhi::SubMesh* lineMesh = nullptr;
-	if (m_currentMat.type == GLMaterial::OVERLAY)
-	{
-		rhi::Mesh* rm = m_lineOverlayPass->addGLMesh(mesh, cacheMesh);
-		if (rm) lineMesh = m_lineOverlayPass->getSubMesh(*rm, -1);
-		if (lineMesh) m_lineOverlayPass->addRenderItem(lineMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
-	}
-	else
-	{
-		rhi::Mesh* rm = m_linePass->addGLMesh(mesh, cacheMesh);
-		if (rm) lineMesh = m_linePass->getSubMesh(*rm, -1);
-		if (lineMesh) m_linePass->addRenderItem(lineMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
-	}
+	// Lines wider than one pixel are rendered as screen-aligned quads,
+	// since most graphics backends do not support wide line primitives.
+	const float lineWidth = pixelLineWidth();
+	const bool wide = (lineWidth > 1.f);
+	const bool overlay = (m_currentMat.type == GLMaterial::OVERLAY);
 
+	rhi::MeshRenderPass* pass = linePass(wide, overlay);
+
+	rhi::SubMesh* lineMesh = nullptr;
+	rhi::Mesh* rm = pass->addGLMesh(mesh, cacheMesh);
+	if (rm) lineMesh = pass->getSubMesh(*rm, -1);
 	if (lineMesh)
 	{
-		m_stats.lines += (lineMesh->vertexCount / 2); // 2 vertices per edge
+		rhi::MeshRenderItem* item = pass->addRenderItem(lineMesh, m_currentMat, m_clipPlaneMask, modelViewMatrix());
+		if (item) { item->lineWidth = lineWidth; item->depthBias = m_depthBias; }
+
+		m_stats.lines += (lineMesh->vertexCount / (wide ? 6 : 2)); // vertices per edge
 	}
 }
 
@@ -454,23 +514,23 @@ void rhiRenderer::renderGMeshEdges(const GLMesh& mesh, int partition, bool cache
 {
 	if (mesh.Edges() == 0) return;
 
-	rhi::SubMesh* lineMesh = nullptr;
-	if (m_currentMat.type == GLMaterial::OVERLAY)
-	{
-		rhi::Mesh* rm = m_lineOverlayPass->addGLMesh(mesh, cacheMesh);
-		if (rm) lineMesh = m_lineOverlayPass->getSubMesh(*rm, partition);
-		if (lineMesh) m_lineOverlayPass->addRenderItem(lineMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
-	}
-	else
-	{
-		rhi::Mesh* rm = m_linePass->addGLMesh(mesh, cacheMesh);
-		if (rm) lineMesh = m_linePass->getSubMesh(*rm, partition);
-		if (lineMesh) m_linePass->addRenderItem(lineMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
-	}
+	// Lines wider than one pixel are rendered as screen-aligned quads,
+	// since most graphics backends do not support wide line primitives.
+	const float lineWidth = pixelLineWidth();
+	const bool wide = (lineWidth > 1.f);
+	const bool overlay = (m_currentMat.type == GLMaterial::OVERLAY);
 
+	rhi::MeshRenderPass* pass = linePass(wide, overlay);
+
+	rhi::SubMesh* lineMesh = nullptr;
+	rhi::Mesh* rm = pass->addGLMesh(mesh, cacheMesh);
+	if (rm) lineMesh = pass->getSubMesh(*rm, partition);
 	if (lineMesh)
 	{
-		m_stats.lines += (lineMesh->vertexCount / 2); // 2 vertices per edge
+		rhi::MeshRenderItem* item = pass->addRenderItem(lineMesh, m_currentMat, m_clipPlaneMask, modelViewMatrix());
+		if (item) { item->lineWidth = lineWidth; item->depthBias = m_depthBias; }
+
+		m_stats.lines += (lineMesh->vertexCount / (wide ? 6 : 2)); // vertices per edge
 	}
 }
 
@@ -478,23 +538,17 @@ void rhiRenderer::renderGMeshNodes(const GLMesh& mesh, bool cacheMesh)
 {
 	if (mesh.Nodes() == 0) return;
 
-	rhi::SubMesh* pointMesh = nullptr;
-	if (m_currentMat.type == GLMaterial::OVERLAY)
-	{
-		rhi::Mesh* rm = m_pointOverlayPass->addGLMesh(mesh, cacheMesh);
-		if (rm) pointMesh = m_pointOverlayPass->getSubMesh(*rm, -1);
-		if (pointMesh) m_pointOverlayPass->addRenderItem(pointMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
-	}
-	else
-	{
-		rhi::Mesh* rm = m_pointPass->addGLMesh(mesh, cacheMesh);
-		if (rm) pointMesh = m_pointPass->getSubMesh(*rm, -1);
-		if (pointMesh) m_pointPass->addRenderItem(pointMesh, m_currentMat, m_clipEnabled, modelViewMatrix());
-	}
+	PointRenderPass* pass = (m_currentMat.type == GLMaterial::OVERLAY ? m_pointOverlayPass.get() : m_pointPass.get());
 
+	rhi::SubMesh* pointMesh = nullptr;
+	rhi::Mesh* rm = pass->addGLMesh(mesh, cacheMesh);
+	if (rm) pointMesh = pass->getSubMesh(*rm, -1);
 	if (pointMesh)
 	{
-		m_stats.points += pointMesh->vertexCount;
+		rhi::MeshRenderItem* item = pass->addRenderItem(pointMesh, m_currentMat, m_clipPlaneMask, modelViewMatrix());
+		if (item) { item->pointSize = pixelPointSize(); item->depthBias = m_depthBias; }
+
+		m_stats.points += pointMesh->vertexCount / 6; // six vertices per point sprite
 	}
 }
 
@@ -538,7 +592,7 @@ void rhiRenderer::setTexture(GLTexture3D& tex)
 
 void rhiRenderer::setClipPlane(unsigned int n, const double* v)
 {
-	if (n == 0)
+	if (n < rhi::MAX_CLIP_PLANES)
 	{
 		// Transform to eye coordinates
 		QVector4D N(v[0], v[1], v[2], 0);
@@ -547,26 +601,26 @@ void rhiRenderer::setClipPlane(unsigned int n, const double* v)
 		// TODO: Do I need transpose of modelView?
 		double v3 = v[3] - (modelView(0,3) * Np[0] + modelView(1,3) * Np[1] + modelView(2,3) * Np[2]);
 
-		clipPlane[0] = Np[0];
-		clipPlane[1] = Np[1];
-		clipPlane[2] = Np[2];
-		clipPlane[3] = v3;
+		m_clipPlane[n].plane[0] = Np[0];
+		m_clipPlane[n].plane[1] = Np[1];
+		m_clipPlane[n].plane[2] = Np[2];
+		m_clipPlane[n].plane[3] = v3;
 	}
 }
 
 void rhiRenderer::enableClipPlane(unsigned int n)
 {
-	if (n == 0)
+	if (n < rhi::MAX_CLIP_PLANES)
 	{
-		m_clipEnabled = true;
+		m_clipPlaneMask |= (1 << n);
 	}
 }
 
 void rhiRenderer::disableClipPlane(unsigned int n)
 {
-	if (n == 0)
+	if (n < rhi::MAX_CLIP_PLANES)
 	{
-		m_clipEnabled = false;
+		m_clipPlaneMask &= ~(1 << n);
 	}
 }
 
@@ -606,6 +660,11 @@ void rhiRenderer::setTriadInfo(const QMatrix4x4& m, QRhiViewport vp)
 	m_overlay2DPass->m_overlayVM = m;
 }
 
+void rhiRenderer::showTriad(bool b)
+{
+	m_overlay2DPass->enable(b);
+}
+
 void rhiRenderer::start()
 {
 	GLRenderEngine::start();
@@ -615,12 +674,19 @@ void rhiRenderer::start()
 	m_solidOverlayPass->reset();
 	m_linePass->reset();
 	m_lineOverlayPass->reset();
+	m_wideLinePass->reset();
+	m_wideLineOverlayPass->reset();
 	m_pointPass->reset();
 	m_pointOverlayPass->reset();
 	for (auto& it : m_volumeRenderPass) it.second->reset();
 
 	// we also disable all volume renderers
 	for (auto& it : m_volumeRenderPass) it.second->enable(false);
+
+	// reset point size and line width to defaults
+	m_pointSize = 1.f;
+	m_lineWidth = 1.f;
+	m_depthBias = true;
 
 	// reset matrices
 	resetTransform();
@@ -683,9 +749,13 @@ void rhiRenderer::finish()
 
 	// set global properties
 	m_global.setLightPosition(m_light);
-	m_global.setClipPlane(clipPlane);
+	for (int i = 0; i < rhi::MAX_CLIP_PLANES; ++i)
+	{
+		m_global.setClipPlane(i, m_clipPlane[i].plane);
+	}
 	m_global.setProjectionMatrix(m_projMatrix);
 	m_global.setZOffset(dz);
+	m_global.setViewportSize(m_viewport[2], m_viewport[3]);
 	m_global.update(resourceUpdates);
 
 	// update textures
@@ -704,6 +774,10 @@ void rhiRenderer::finish()
 	// update line mesh data
 	m_linePass->update(resourceUpdates);
 	m_lineOverlayPass->update(resourceUpdates);
+
+	// update wide line mesh data
+	m_wideLinePass->update(resourceUpdates);
+	m_wideLineOverlayPass->update(resourceUpdates);
 
 	// update point mesh data
 	m_pointPass->update(resourceUpdates);
@@ -731,7 +805,7 @@ void rhiRenderer::finish()
 		cb->beginPass(m_overlay2DPass->renderTarget(), Qt::red, {1.0f, 0}, resourceUpdates);
 		{
 			// Draw the triad
-			m_overlay2DPass->drawTriad(cb);
+			if (m_overlay2DPass->isEnabled()) m_overlay2DPass->drawTriad(cb);
 		}
 		cb->endPass();
 
@@ -753,6 +827,7 @@ void rhiRenderer::finish()
 
 		// render line meshes
 		m_linePass->draw(cb);
+		m_wideLinePass->draw(cb);
 
 		// render point meshes
 		m_pointPass->draw(cb);
@@ -762,6 +837,7 @@ void rhiRenderer::finish()
 
 		// render overlay line meshes
 		m_lineOverlayPass->draw(cb);
+		m_wideLineOverlayPass->draw(cb);
 
 		// render overlay point meshes
 		m_pointOverlayPass->draw(cb);

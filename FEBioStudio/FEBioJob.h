@@ -99,6 +99,7 @@ public: // FEBio output
 	// additional run settings (TODO: Is this a good place, or should this go in the launch config?)
 	bool m_writeNotes;	// write notes to .feb file
 	bool m_allowMixedMesh;	// allow mixed mesh on export
+	bool m_plotCompression;	// use plotfile compression
     bool m_debug;	// debug mode
 
 	// progress management

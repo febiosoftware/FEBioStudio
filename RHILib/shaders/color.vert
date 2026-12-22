@@ -19,7 +19,8 @@ layout(std140, binding = 0) uniform GlobalBlock {
     vec4 ambient;
     vec4 diffuse;
     vec4 specColor;
-    vec4 clipPlane;
+    vec4 clipPlane[6];
+    vec2 viewport;  // viewport size in pixels
     int lightEnabled;
     float pointSize;
     float zOffset;
@@ -36,7 +37,7 @@ layout(std140, binding = 1) uniform MeshBlock {
     float reflection;
     int useTexture;
     int useStipple;
-    int useClipping;
+    uint clipMask;
     int useVertexColor;
     int useLighting;
     int frontOnly;

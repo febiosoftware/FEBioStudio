@@ -26,6 +26,7 @@ SOFTWARE.*/
 #pragma once
 #include "rhiRenderPass.h"
 #include "rhiMesh.h"
+#include <cstdint>
 
 namespace rhi {
 
@@ -91,7 +92,7 @@ namespace rhi {
 
 		rhi::SubMesh* getSubMesh(rhi::Mesh& mesh, int subMeshIndex = -1);
 
-		MeshRenderItem* addRenderItem(rhi::SubMesh* subMesh, const GLMaterial& mat, bool doClipping, const QMatrix4x4& mvMatrix, bool invertFaces = false);
+		MeshRenderItem* addRenderItem(rhi::SubMesh* subMesh, const GLMaterial& mat, uint32_t clipMask, const QMatrix4x4& mvMatrix, bool invertFaces = false);
 
 		void update(QRhiResourceUpdateBatch* u) override;
 

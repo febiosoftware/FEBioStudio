@@ -35,6 +35,10 @@ public:
 
 	void clear();
 
+	void create(const std::vector<int>& count, float value = 0.f);
+
+	void reserve(int nitems, int valsPerItem = 1) { m_data.reserve(nitems * valsPerItem); m_index.reserve(nitems + 1); }
+
 	int itemSize(int n) const { return m_index[n + 1] - m_index[n]; }
 
 	// append an item with n values

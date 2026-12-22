@@ -115,40 +115,66 @@ FEState::FEState(float time, FEPostModel* fem, FSMesh* pmesh) : m_fem(fem), m_me
 	m_ELEM.resize(elems);
 	m_FACE.resize(faces);
 
-	// allocate element data
+	// figure out the size of the shell thickness data
+	int hsize = 0;
 	for (int i=0; i<elems; ++i)
 	{
 		FSElement_& el = mesh.ElementRef(i);
-		int ne = el.Nodes();
-		m_ElemData.append(ne);
+		if (el.IsShell())
+		{
+			int n = el.Nodes();
+			hsize += n;
+		}
+	}
+	// add extra for one element that will be used for non-shells so that the ELEM_DATA m_h array is never empty
+	hsize += FSElement::MAX_NODES;
+	m_h.resize(hsize, 0.f);
+	float* h = m_h.data() + FSElement::MAX_NODES;
+	ELEMDATA* pd = m_ELEM.data();
+	for (int i = 0; i < elems; ++i)
+	{
+		FSElement_& el = mesh.ElementRef(i);
+		if (el.IsShell())
+		{
+			int n = el.Nodes();
+			pd[i].m_h = h;
+			h += n;
+		}
+		else
+			pd[i].m_h = m_h.data(); // point to the first element of m_h for non-shells
 	}
 
+	// allocate element data
+	std::vector<int> count(elems, 0);
+	for (int i=0; i<elems; ++i)
+	{
+		FSElement_& el = mesh.ElementRef(i);
+		count[i] = el.Nodes();
+	}
+	m_ElemData.create(count);
+
 	// allocate face data
+	count.assign(faces, 0);
 	for (int i=0; i<faces; ++i)
 	{
 		FSFace& face = mesh.Face(i);
 		int nf = face.Nodes();
-		m_FaceData.append(nf);
+		count[i] = nf;
 	}
+	m_FaceData.create(count);
 
 	// allocate edge data
+	count.assign(edges, 0);
 	for (int i = 0; i < edges; ++i)
 	{
 		FSEdge& edge = mesh.Edge(i);
 		int ne = edge.Nodes();
-		m_EdgeData.append(ne);
+		count[i] = ne;
 	}
+	m_EdgeData.create(count);
 
 	// initialize data
 	for (int i=0; i<nodes; ++i) m_NODE[i].m_rt = to_vec3f(mesh.Node(i).r);
-	for (int i=0; i<elems; ++i)
-	{
-		m_ELEM[i].m_state = StatusFlags::VISIBLE;
-		m_ELEM[i].m_h[0] = 0.f;
-		m_ELEM[i].m_h[1] = 0.f;
-		m_ELEM[i].m_h[2] = 0.f;
-		m_ELEM[i].m_h[3] = 0.f;
-	}
 
 	AddPointObjectData();
 

@@ -317,8 +317,6 @@ void GLViewSelector::RegionSelectFENodes(const SelectRegion& region)
 
 	GLViewSettings& vs = m_glv->GetViewSettings();
 
-	double* a = vs.m_planeCut;
-
 	vector<int> selectedNodes;
 	for (int i = 0; i < pm->Nodes(); ++i)
 	{
@@ -326,8 +324,7 @@ void GLViewSelector::RegionSelectFENodes(const SelectRegion& region)
 		if (node.IsVisible() && (node.m_ntag == 0))
 		{
 			vec3d r = T.LocalToGlobal(node.r);
-
-			if ((vs.m_showPlaneCut == false) || (r.x * a[0] + r.y * a[1] + r.z * a[2] + a[3] >= 0.0))
+			if (view.m_clipRegion.isVisible(r))
 			{
 				vec3d p = transform.WorldToScreen(r);
 
@@ -509,8 +506,6 @@ void GLViewSelector::RegionSelectFEElems(const SelectRegion& region)
 	}
 	else pm->TagAllElements(0);
 
-	double* a = view.m_planeCut;
-
 	vector<int> selectedElements;
 	int NE = pm->Elements();
 	for (int i = 0; i < NE; ++i)
@@ -546,8 +541,7 @@ void GLViewSelector::RegionSelectFEElems(const SelectRegion& region)
 				{
 					vec3d r = T.LocalToGlobal(pm->Node(el.m_node[j]).r);
 
-					if ((view.m_showPlaneCut == false) || 
-						(r.x * a[0] + r.y * a[1] + r.z * a[2] + a[3] > 0))
+					if (view.m_clipRegion.isVisible(r))
 					{
 						vec3d p = transform.WorldToScreen(r);
 						if (region.IsInside((int)p.x, (int)p.y))
@@ -679,6 +673,8 @@ void GLViewSelector::RegionSelectFEFaces(const SelectRegion& region)
 		vis[i] = po->IsFaceVisible(po->Face(i));
 	}
 
+	unsigned int planeCutMask = view.m_clipRegion.mask;
+
 	vector<int> selectedFaces;
 	int NF = pm->Faces();
 	for (int i = 0; i < NF; ++i)
@@ -688,17 +684,18 @@ void GLViewSelector::RegionSelectFEFaces(const SelectRegion& region)
 		{
 			bool b = regionFaceIntersect(transform, region, face, pm);
 
-			if (b)
-			if (b && view.m_showPlaneCut)
+			if (b && planeCutMask)
 			{
-				double* a = view.m_planeCut;
-				b = false;
 				vec3d r[FSFace::MAX_NODES];
 				pm->FaceNodePosition(face, r);
+
+				b = false;
 				for (int j = 0; j < face.Nodes(); ++j)
 				{
 					vec3d p = pm->LocalToGlobal(r[j]);
-					if (p.x * a[0] + p.y * a[1] + p.z * a[2] + a[3] > 0)
+
+					// at lease one node must be visible in the clip region
+					if (view.m_clipRegion.isVisible(p))
 					{
 						b = true;
 						break;
@@ -765,7 +762,8 @@ void GLViewSelector::RegionSelectFEEdges(const SelectRegion& region)
 	else
 		pm->TagAllEdges(0);
 
-	double* a = view.m_planeCut;
+	unsigned int planeCutMask = view.m_clipRegion.mask;
+	
 	vector<int> selectedEdges;
 	int NE = pm->Edges();
 	for (int i = 0; i < NE; ++i)
@@ -776,10 +774,7 @@ void GLViewSelector::RegionSelectFEEdges(const SelectRegion& region)
 			vec3d r0 = T.LocalToGlobal(pm->Node(edge.n[0]).r);
 			vec3d r1 = T.LocalToGlobal(pm->Node(edge.n[1]).r);
 
-			double d0 = r0.x * a[0] + r0.y * a[1] + r0.z * a[2] + a[3];
-			double d1 = r1.x * a[0] + r1.y * a[1] + r1.z * a[2] + a[3];
-
-			if ((view.m_showPlaneCut == false) || ((d0 >= 0) || (d1 >= 0)))
+			if (view.m_clipRegion.isVisible(r0) || view.m_clipRegion.isVisible(r1))
 			{
 				vec3d p0 = transform.WorldToScreen(r0);
 				vec3d p1 = transform.WorldToScreen(r1);
@@ -1064,25 +1059,16 @@ void GLViewSelector::SelectFEElements(int x, int y)
 	localRay.origin = T.GlobalToLocal(ray.origin);
 	localRay.direction = T.GlobalToLocalNormal(ray.direction);
 
-	// find the intersection
-	Intersection q;
-	bool bfound = FindElementIntersection(localRay, *pm, q, m_selectionMode == SELECT_SUBTRACT);
-
 	// see if the intersection with the plane cut is closer
 	GLViewSettings& vs = m_glv->GetViewSettings();
 
-	if (bfound && vs.m_showPlaneCut)
+	// find the intersection
+	Intersection q;
+	bool bfound = FindElementIntersection(localRay, *pm, q, m_selectionMode == SELECT_SUBTRACT, [&](const vec3d& p)
 	{
-		vec3d p = T.LocalToGlobal(q.point);
-
-		double* a = vs.m_planeCut;
-		vec3d N(a[0], a[1], a[2]);
-		double lam = N*p + a[3];
-		if (lam < 0)
-		{
-			bfound = false;
-		}
-	}
+		vec3d P = T.LocalToGlobal(p);
+		return view.m_clipRegion.isVisible(P);
+	});
 
 	// the selection command that will be executed
 	CCommand* pcmd = nullptr;
@@ -1198,20 +1184,10 @@ void GLViewSelector::SelectFEFaces(int x, int y)
 	Intersection q;
 	CCommand* pcmd = 0;
 
-	bool bfound = FindFaceIntersection(ray, *pm, q);
-
-	if (bfound && view.m_showPlaneCut)
-	{
-		vec3d p = T.LocalToGlobal(q.point);
-
-		// see if the intersection lies behind the plane cut. 
-		double* a = view.m_planeCut;
-		double d = p.x * a[0] + p.y * a[1] + p.z * a[2] + a[3];
-		if (d < 0)
-		{
-			bfound = false;
-		}
-	}
+	bool bfound = FindFaceIntersection(ray, *pm, q, [&](const vec3d& p) {
+		vec3d r = T.LocalToGlobal(p);
+		return view.m_clipRegion.isVisible(r);
+	});
 
 	if (bfound)
 	{
@@ -1306,7 +1282,8 @@ void GLViewSelector::SelectFEEdges(int x, int y)
 
 	vec3d o(0, 0, 0);
 	vec3d O = transform.WorldToScreen(o);
-	double* a = view.m_planeCut;
+
+	unsigned int planeCutMask = view.m_clipRegion.mask;
 
 	int index = -1;
 	float zmin = 0.f;
@@ -1327,12 +1304,14 @@ void GLViewSelector::SelectFEEdges(int x, int y)
 			// see if the edge intersects
 			bool bfound = intersectsRect(QPoint((int)p0.x, (int)p0.y), QPoint((int)p1.x, (int)p1.y), rt);
 
-			if (bfound && view.m_showPlaneCut)
+			// NOTE: It is possible that both endpoints are outside the clip region, but the edge still intersects the clip region. 
+			// This edge case is currently not handled.
+			if (bfound && planeCutMask)
 			{
-				// make sure one point is in front of plane
-				double d0 = r0.x * a[0] + r0.y * a[1] + r0.z * a[2] + a[3];
-				double d1 = r1.x * a[0] + r1.y * a[1] + r1.z * a[2] + a[3];
-				if ((d0 < 0) && (d1 < 0)) bfound = false;
+				if (!view.m_clipRegion.isVisible(r0) && !view.m_clipRegion.isVisible(r1))
+				{
+					bfound = false;
+				}
 			}
 
 			if (bfound)
@@ -1629,8 +1608,7 @@ void GLViewSelector::SelectParts(int x, int y)
 					Triangle tri = { r0, r1, r2 };
 					if (IntersectTriangle(ray, tri, q))
 					{
-						double* a = view.m_planeCut;
-						if ((view.m_showPlaneCut == false) || (q.point.x * a[0] + q.point.y * a[1] + q.point.z * a[2] + a[3] > 0))
+						if (view.m_clipRegion.isVisible(q.point))
 						{
 							double distance = ray.direction * (q.point - ray.origin);
 							if ((closestPart == 0) || ((distance >= 0.0) && (distance < minDist)))
@@ -1717,7 +1695,6 @@ void GLViewSelector::SelectSurfaces(int x, int y)
 	GLViewTransform transform(m_glv);
 	Ray ray = transform.PointToRay(x, y);
 
-	double* a = view.m_planeCut;
 	GFace* closestSurface = 0;
 	Intersection q;
 	double minDist = 0;
@@ -1752,7 +1729,7 @@ void GLViewSelector::SelectSurfaces(int x, int y)
 						Triangle tri = { r0, r1, r2 };
 						if (IntersectTriangle(ray, tri, q))
 						{
-							if ((view.m_showPlaneCut == false) || (q.point.x * a[0] + q.point.y * a[1] + q.point.z * a[2] + a[3] > 0))
+							if (view.m_clipRegion.isVisible(q.point))
 							{
 								double distance = ray.direction * (q.point - ray.origin);
 								if ((closestSurface == 0) || ((distance >= 0.0) && (distance < minDist)))
@@ -1796,7 +1773,6 @@ GEdge* GLViewSelector::SelectClosestEdge(GLObjectItem* objItem, GLViewTransform&
 	Transform T = objItem->GetTransform();
 
 	GLViewSettings& view = m_glv->GetViewSettings();
-	double* a = view.m_planeCut;
 
 	GEdge* closestEdge = nullptr;
 	zmin = 0.0;
@@ -1809,10 +1785,7 @@ GEdge* GLViewSelector::SelectClosestEdge(GLObjectItem* objItem, GLViewTransform&
 		vec3d r0 = T.LocalToGlobal(to_vec3d(mesh->Node(edge.n[0]).r));
 		vec3d r1 = T.LocalToGlobal(to_vec3d(mesh->Node(edge.n[1]).r));
 
-		double d0 = r0.x * a[0] + r0.y * a[1] + r0.z * a[2] + a[3];
-		double d1 = r1.x * a[0] + r1.y * a[1] + r1.z * a[2] + a[3];
-
-		if ((view.m_showPlaneCut == false) || ((d0 > 0) || (d1 > 0)))
+		if (view.m_clipRegion.isVisible(r0) || view.m_clipRegion.isVisible(r1))
 		{
 			vec3d p0 = transform.WorldToScreen(r0);
 			vec3d p1 = transform.WorldToScreen(r1);
@@ -1943,9 +1916,7 @@ void GLViewSelector::SelectNodes(int x, int y)
 					vec3d r0 = node.LocalPosition();
 					vec3d r = T.LocalToGlobal(r0);
 
-					double* a = view.m_planeCut;
-
-					if ((view.m_showPlaneCut == false) || (r.x * a[0] + r.y * a[1] + r.z * a[2] + a[3] >= 0))
+					if (view.m_clipRegion.isVisible(r))
 					{
 						vec3d p = transform.WorldToScreen(r);
 						if (rt.contains(QPoint((int)p.x, (int)p.y)))
@@ -2684,7 +2655,6 @@ void GLViewSelector::RegionSelectNodes(const SelectRegion& region)
 	GModel& model = ps->GetModel();
 
 	GLViewTransform transform(m_glv);
-	double* a = view.m_planeCut;
 
 	vector<int> selectedNodes;
 
@@ -2707,7 +2677,7 @@ void GLViewSelector::RegionSelectNodes(const SelectRegion& region)
 				{
 					vec3d r = T.LocalToGlobal(node->LocalPosition());
 
-					if ((view.m_showPlaneCut == false) || (r.x * a[0] + r.y * a[1] + r.z * a[2] + a[3] >= 0.0))
+					if (view.m_clipRegion.isVisible(r))
 					{
 						vec3d p = transform.WorldToScreen(r);
 
@@ -2825,7 +2795,6 @@ void GLViewSelector::SelectFENodes(int x, int y)
 
 	GLViewTransform transform(m_glv);
 
-	double* a = view.m_planeCut;
 	int index = -1;
 	int globalIndex = -1;
 	float zmin = 0.f;
@@ -2836,12 +2805,9 @@ void GLViewSelector::SelectFENodes(int x, int y)
 		if (node.IsVisible() && ((view.m_bext == false) || node.IsExterior()))
 		{
 			vec3d r = T.LocalToGlobal(pm->Node(i).r);
-			double D = r.x * a[0] + r.y * a[1] + r.z * a[2] + a[3];
-
-			if ((view.m_showPlaneCut == false) || (D >= 0))
+			if (view.m_clipRegion.isVisible(r))
 			{
 				vec3d p = transform.WorldToScreen(r);
-
 				if (rt.contains(QPoint((int)p.x, (int)p.y)))
 				{
 					if ((index == -1) || (p.z < zmin))

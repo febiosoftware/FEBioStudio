@@ -53,6 +53,7 @@ CFEBioJob::CFEBioJob(CDocument* doc) : m_doc(doc)
 	m_status = NONE;
 	m_writeNotes = true;
 	m_allowMixedMesh = false;
+	m_plotCompression = false;
 
 	m_bhasProgress = false;
 	m_pct = 0.0;
@@ -86,6 +87,7 @@ CFEBioJob::CFEBioJob(CDocument* doc, const std::string& jobName, const std::stri
 
 	m_writeNotes = true;
 	m_allowMixedMesh = false;
+	m_plotCompression = false;
 
 	// set default plot file name
 	m_plotFile = m_febFile;

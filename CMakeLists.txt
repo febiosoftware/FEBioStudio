@@ -273,7 +273,6 @@ if(WIN32)
     add_compile_options(/MP /openmp)
 elseif(APPLE)
     add_definitions(-D__APPLE__)
-    set(CMAKE_OSX_DEPLOYMENT_TARGET 10.15)
 
     set(CMAKE_THREAD_LIBS_INIT "-lpthread")
     set(CMAKE_HAVE_THREADS_LIBRARY 1)
@@ -613,6 +612,8 @@ set(SHADER_FILES
     RHILib/shaders/color.frag
     RHILib/shaders/lines.vert
     RHILib/shaders/lines.frag
+    RHILib/shaders/widelines.vert
+    RHILib/shaders/widelines.frag
     RHILib/shaders/point.vert
     RHILib/shaders/point.frag
     RHILib/shaders/overlay.vert

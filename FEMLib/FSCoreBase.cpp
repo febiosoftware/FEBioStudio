@@ -219,6 +219,12 @@ FSCoreBase::FSCoreBase()
 	m_flags = FSProperty::TOPLEVEL;
 }
 
+FSCoreBase::~FSCoreBase()
+{
+	for (int i = 0; i < (int)m_prop.size(); ++i) delete m_prop[i];
+	m_prop.clear();
+}
+
 void FSCoreBase::SetFlags(unsigned int flags)
 {
 	m_flags = flags;

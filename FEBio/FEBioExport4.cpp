@@ -1551,18 +1551,30 @@ void FEBioExport4::WriteGeometryPartLists()
 		else if (dynamic_cast<FSPartSet*>(pl))
 		{
 			FSPartSet* ps = dynamic_cast<FSPartSet*>(pl);
-			bool bfirst = true;
-			for (int n = 0; n<ps->size(); ++n)
+			if (ps->size() > 0)
 			{
-				if (bfirst == false) ss << ","; else bfirst = false;
-				GPart* pg = ps->GetPart(n); assert(pg);
-				if (pg && pg->IsActive()) ss << pg->GetName();
+				// We only export the part set if it has multiple parts or if the single part is not the same as the part set.
+				// That is because in FEBio, each ElementSet definition also creates a part with the same name. 
+				if ((ps->size() > 1) || (ps->GetName() != ps->GetPart(0)->GetName()))
+				{
+					bool bfirst = true;
+					for (int n = 0; n < ps->size(); ++n)
+					{
+						if (bfirst == false) ss << ","; else bfirst = false;
+						GPart* pg = ps->GetPart(n); assert(pg);
+						if (pg && pg->IsActive()) ss << pg->GetName();
+					}
+				}
 			}
 		}
 		else { assert(false); }
+
 		string s = ss.str();
-		el.value(s);
-		m_xml.add_leaf(el);
+		if (!s.empty())
+		{
+			el.value(s);
+			m_xml.add_leaf(el);
+		}
 	}
 }
 
@@ -2750,12 +2762,15 @@ void FEBioExport4::WriteSurfaceDataSection()
 					XMLElement el("face");
 					int n1 = el.add_attribute("lid", 0);
 
-					int nid = 1;
+					// write one entry per face, with all components of the data item
 					std::vector<double> data = sd.GetData();
-					for (double d : data)
+					int itemSize = sd.ItemSize();
+					int nitems = (itemSize > 0 ? (int)data.size() / itemSize : 0);
+					for (int n = 0; n < nitems; ++n)
 					{
-						el.set_attribute(n1, nid++);
-						el.value(d);
+						el.set_attribute(n1, n + 1);
+						if (itemSize == 1) el.value(data[n]);
+						else el.value(&data[n * itemSize], itemSize);
 
 						m_xml.add_leaf(el, false);
 					}

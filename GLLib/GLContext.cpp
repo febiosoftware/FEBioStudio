@@ -30,6 +30,7 @@ SOFTWARE.*/
 GLContext::GLContext()
 {
 	m_cam = nullptr;
+	m_settings = nullptr;
 }
 
 GLContext::~GLContext(void)

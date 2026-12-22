@@ -38,5 +38,5 @@ public:
 
 public:
 	GLCamera*	m_cam;
-	GLViewSettings	m_settings;
+	GLViewSettings	*m_settings;
 };

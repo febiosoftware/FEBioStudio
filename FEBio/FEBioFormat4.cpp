@@ -1514,35 +1514,39 @@ bool FEBioFormat4::ParseElementDataSection(XMLTag& tag)
 			const char* szset = elset->cvalue();
 			if (strncmp(szset, "@part_list:", 11) == 0)
 			{
-				GPartList* pg = feb.FindNamedPartList(szset+11);
+				FSPartSet* pg = feb.FindNamedPartSet(szset+11);
 				if (pg == nullptr) AddLogEntry("Cannot find part list %s", elset->cvalue());
 				else gen->SetItemList(pg);
 			}
 			else
 			{
-				GMeshObject* po = feb.GetInstance(0)->GetGObject();
-				FSMesh* pm = po->GetFEMesh();
-				FSPartSet* ps = new FSPartSet(pm);
-				ps->SetName(name->cvalue());
-				for (int i = 0; i < po->Parts(); ++i)
+				// let's try a part set
+				FSPartSet* ps = feb.FindNamedPartSet(elset->cvalue());
+				if (ps == nullptr)
 				{
-					GPart* pg = po->Part(i);
-					if (pg->GetName() == string(szset))
+					GMeshObject* po = feb.GetInstance(0)->GetGObject();
+					FSMesh* pm = po->GetFEMesh();
+					ps = new FSPartSet(pm);
+					ps->SetName(elset->cvalue());
+					for (int i = 0; i < po->Parts(); ++i)
 					{
-						ps->add(i);
+						GPart* pg = po->Part(i);
+						if (pg->GetName() == string(szset))
+						{
+							ps->add(pg->GetLocalID());
+						}
+					}
+					if (ps->size() > 0)
+					{
+						pm->AddFEPartSet(ps);
+					}
+					else
+					{
+						delete ps;
+						AddLogEntry("Cannot find part %s", elset->cvalue());
 					}
 				}
-
-				if (ps->size() > 0)
-				{
-					pm->AddFEPartSet(ps);
-					gen->SetItemList(ps);
-				}
-				else
-				{
-					delete ps;
-					AddLogEntry("Cannot find part %s", elset->cvalue());
-				}
+				gen->SetItemList(ps);
 			}
 
 			gen->SetName(name->cvalue());
@@ -1600,21 +1604,30 @@ bool FEBioFormat4::ParseElementDataSection(XMLTag& tag)
 			FSElemSet* pg = feb.FindNamedElementSet(set->cvalue());
 			if (pg == nullptr)
 			{
-				// we didn't find a named selection, but it could be a domain
-				FEBioInputModel::Domain* dom = feb.FindDomain(set->cvalue());
-				if (dom == nullptr)
+				// let's try a part set
+				FSPartSet* ps = feb.FindNamedPartSet(set->cvalue());
+				if (ps)
 				{
-					throw XMLReader::InvalidAttributeValue(tag, "elem_set", set->cvalue());
+					meshData = mesh->AddPartDataField(sname, ps, dataType);
 				}
+				else
+				{
+					// we didn't find a named selection, but it could be a domain
+					FEBioInputModel::Domain* dom = feb.FindDomain(set->cvalue());
+					if (dom == nullptr)
+					{
+						throw XMLReader::InvalidAttributeValue(tag, "elem_set", set->cvalue());
+					}
 
-				// okay, let's build a part set for this then instead
-				GPart* pg = po->FindPartFromName(set->cvalue());
-				FSPartSet* partSet = new FSPartSet(mesh);
-				partSet->SetName(sname);
-				mesh->AddFEPartSet(partSet);
-				partSet->add(pg->GetLocalID());
+					// okay, let's build a part set for this then instead
+					GPart* pg = po->FindPartFromName(set->cvalue());
+					FSPartSet* partSet = new FSPartSet(mesh);
+					partSet->SetName(set->cvalue());
+					mesh->AddFEPartSet(partSet);
+					partSet->add(pg->GetLocalID());
 
-				meshData = mesh->AddPartDataField(sname, partSet, dataType);
+					meshData = mesh->AddPartDataField(sname, partSet, dataType);
+				}
 			}
 			else
 			{
@@ -1682,6 +1695,9 @@ bool FEBioFormat4::ParseMeshAdaptorSection(XMLTag& tag)
 
 	FEBioInputModel& feb = GetFEBioModel();
 	FSModel* fem = &GetFSModel();
+	FEBioInputModel::PartInstance& part = *feb.GetInstance(0);
+	GObject* po = part.GetGObject();
+	FSMesh* pm = po->GetFEMesh();
 
 	++tag;
 	do {
@@ -1707,15 +1723,15 @@ bool FEBioFormat4::ParseMeshAdaptorSection(XMLTag& tag)
 				GPart* pg = feb.FindGPart(szset);
 				if (pg)
 				{
-					GPartList* partList = new GPartList(&fem->GetModel());
-					partList->add(pg->GetID());
-					mda->SetItemList(partList);
+					FSPartSet* partSet = new FSPartSet(pm);
+					partSet->add(pg->GetID());
+					mda->SetItemList(partSet);
 				}
 				else
 				{
 					if (strstr(szset, "@part_list:"))
 					{
-						GPartList* pg = feb.FindNamedPartList(szset + 11);
+						FSPartSet* pg = feb.FindNamedPartSet(szset + 11);
 						if (pg)
 						{
 							mda->SetItemList(pg);
@@ -1956,7 +1972,7 @@ void FEBioFormat4::ParseBodyLoad(FSStep* pstep, XMLTag& tag)
 	string name = tag.AttributeValue("name", defaultName.str());
 
 	// read the (optional) element set
-	GPartList* partList = nullptr;
+	FSPartSet* partSet = nullptr;
 	const char* szelemSetName = tag.AttributeValue("elem_set", true);
 	if (szelemSetName)
 	{
@@ -1964,17 +1980,18 @@ void FEBioFormat4::ParseBodyLoad(FSStep* pstep, XMLTag& tag)
 		FEBioInputModel& febio = GetFEBioModel();
 		FEBioInputModel::PartInstance& part = *febio.GetInstance(0);
 		GObject* po = part.GetGObject();
+		FSMesh* pm = po->GetFEMesh();
 
-		partList = febio.FindNamedPartList(szelemSetName);
-		if (partList == nullptr)
+		partSet = febio.FindNamedPartSet(szelemSetName);
+		if (partSet == nullptr)
 		{
 			GPart* pg = po->FindPartFromName(szelemSetName);
 			if (pg)
 			{
-				partList = new GPartList(&gm);
-				partList->SetName(szelemSetName);
-				partList->add(pg->GetID());
-				gm.AddPartList(partList);
+				partSet = new FSPartSet(pm);
+				partSet->SetName(szelemSetName);
+				partSet->add(pg->GetID());
+				pm->AddFEPartSet(partSet);
 			}
 			else
 			{
@@ -1993,7 +2010,7 @@ void FEBioFormat4::ParseBodyLoad(FSStep* pstep, XMLTag& tag)
 	}
 
 	// process body load
-	if (partList) pbl->SetItemList(partList);
+	if (partSet) pbl->SetItemList(partSet);
 	pbl->SetInfo(comment);
 	if (name.empty() == false) pbl->SetName(name);
 	pstep->AddComponent(pbl);
@@ -2121,7 +2138,7 @@ void FEBioFormat4::ParseContact(FSStep *pstep, XMLTag &tag)
 			if (id1 >= part->Surfaces())
 			{
 				FEBioInputModel::DomainList& dl = part->GetDomainList(id1 - part->Surfaces());
-				GPartList* pg = m.FindPartList(dl.m_name);
+				FSPartSet* pg = febio.FindNamedPartSet(dl.m_name);
 				pci->SetPrimarySurface(pg);
 			}
 			else
@@ -2138,7 +2155,7 @@ void FEBioFormat4::ParseContact(FSStep *pstep, XMLTag &tag)
 			if (id2 >= part->Surfaces())
 			{
 				FEBioInputModel::DomainList& dl = part->GetDomainList(id2 - part->Surfaces());
-				GPartList* pg = m.FindPartList(dl.m_name);
+				FSPartSet* pg = febio.FindNamedPartSet(dl.m_name);
 				pci->SetSecondarySurface(pg);
 			}
 			else

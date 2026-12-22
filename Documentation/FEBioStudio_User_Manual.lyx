@@ -1,5 +1,5 @@
-#LyX 2.4 created this file. For more info see https://www.lyx.org/
-\lyxformat 620
+#LyX 2.5 created this file. For more info see https://www.lyx.org/
+\lyxformat 643
 \begin_document
 \begin_header
 \save_transient_properties true
@@ -70,11 +70,19 @@ eqs-within-sections
 \use_indices false
 \paperorientation portrait
 \suppress_date true
-\justification true
-\use_refstyle 0
+\justification default
+\crossref_package prettyref
 \use_formatted_ref 0
 \use_minted 0
 \use_lineno 0
+\backgroundcolor none
+\fontcolor none
+\notefontcolor lightgray
+\boxbgcolor red
+\table_border_color default
+\table_odd_row_color default
+\table_even_row_color default
+\table_alt_row_colors_start 1
 \index Index
 \shortcut idx
 \color #008000
@@ -104,6 +112,7 @@ eqs-within-sections
 \html_be_strict false
 \docbook_table_output 0
 \docbook_mathml_prefix 1
+\docbook_mathml_version 0
 \end_header
 
 \begin_body
@@ -122,7 +131,6 @@ eqs-within-sections
 status open
 
 \begin_layout Plain Layout
-
 
 \backslash
 
@@ -160,7 +168,6 @@ status collapsed
 
 \begin_layout Plain Layout
 
-
 \backslash
 underline{steve.maas@utah.edu}
 \end_layout
@@ -177,7 +184,6 @@ Dr.
 status collapsed
 
 \begin_layout Plain Layout
-
 
 \backslash
 underline{ateshian@columbia.edu}
@@ -196,7 +202,6 @@ status collapsed
 
 \begin_layout Plain Layout
 
-
 \backslash
 underline{jeff.weiss@utah.edu}
 \end_layout
@@ -212,7 +217,6 @@ Michael Herron (
 status open
 
 \begin_layout Plain Layout
-
 
 \backslash
 underline{michaelrossherron@gmail.com}
@@ -237,7 +241,6 @@ status open
 
 \begin_layout Plain Layout
 
-
 \backslash
 url{https://mrl.sci.utah.edu}
 \end_layout
@@ -255,7 +258,6 @@ status open
 
 \begin_layout Plain Layout
 
-
 \backslash
 url{https://mbl.me.columbia.edu}
 \end_layout
@@ -271,7 +273,6 @@ Website
 status open
 
 \begin_layout Plain Layout
-
 
 \backslash
 
@@ -292,7 +293,6 @@ status open
 
 \begin_layout Plain Layout
 
-
 \backslash
 url{http://febio.org}
 \end_layout
@@ -308,7 +308,6 @@ Forum
 status open
 
 \begin_layout Plain Layout
-
 
 \backslash
 
@@ -327,7 +326,6 @@ status open
 
 \begin_layout Plain Layout
 
-
 \backslash
 url{https://forums.febio.org/}
 \end_layout
@@ -343,7 +341,6 @@ Acknowledgments
 status open
 
 \begin_layout Plain Layout
-
 
 \backslash
 
@@ -2920,10 +2917,10 @@ Redo view change
 \begin_layout Itemize
 
 \series bold
-Show GV Context menu
+Toggle Graphics View panel
 \series default
 :
- Toggles the quick-menu box displayed on the graphics view.
+ Toggles the quick-menu panel displayed on the graphics view.
  
 \end_layout
 
@@ -5228,7 +5225,7 @@ where
 
 \begin_inset Formula 
 \[
-\kappa=c_{9}-c_{0}x_{0}^{2}-c_{1}y_{0}^{2}-c_{2}z_{0}^{2}
+\kappa=c_{9}-c_{0}x^{2}_{0}-c_{1}y^{2}_{0}-c_{2}z^{2}_{0}
 \]
 
 \end_inset
@@ -5268,7 +5265,7 @@ where
 
 \begin_inset Formula 
 \[
-\kappa=c_{9}-c_{0}x_{0}^{2}-c_{1}y_{0}^{2}
+\kappa=c_{9}-c_{0}x^{2}_{0}-c_{1}y^{2}_{0}
 \]
 
 \end_inset
@@ -5309,7 +5306,7 @@ where
 
 \begin_inset Formula 
 \[
-\kappa=c_{9}-c_{0}x_{0}^{2}
+\kappa=c_{9}-c_{0}x^{2}_{0}
 \]
 
 \end_inset
@@ -17092,7 +17089,6 @@ The font type,
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17103,7 +17099,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17164,7 +17159,6 @@ description
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17175,7 +17169,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17216,7 +17209,6 @@ dialog box.
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17227,7 +17219,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17259,7 +17250,6 @@ The field variable currently being displayed.
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17270,7 +17260,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17302,7 +17291,6 @@ The time value of the current state.
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17313,7 +17301,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17345,7 +17332,6 @@ The current state number.
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17356,7 +17342,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17388,7 +17373,6 @@ The name of the file.
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17399,7 +17383,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 
@@ -17433,7 +17416,6 @@ The title of the file,
 status collapsed
 
 \begin_layout Plain Layout
-
 {
 \end_layout
 
@@ -17444,7 +17426,6 @@ status collapsed
 status collapsed
 
 \begin_layout Plain Layout
-
 }
 \end_layout
 

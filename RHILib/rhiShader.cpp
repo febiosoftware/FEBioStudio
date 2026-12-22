@@ -39,7 +39,9 @@ void rhi::Shader::create(const QString& vertexShader, const QString& fragmentSha
 class PointShaderResource : public rhi::MeshShaderResource
 {
 public:
-	enum { MV, COL, CLIP, VCOL };
+	// NOTE: the order of the members is chosen to satisfy std140 alignment rules,
+	// since rhi::UniformBlock packs members tightly.
+	enum { MV, COL, CLIP, VCOL, PSIZE, DBIAS };
 
 public:
 	PointShaderResource(QRhi* rhi, QRhiBuffer* globalBuf) : MeshShaderResource(rhi)
@@ -47,8 +49,10 @@ public:
 		m_data.create({
 			{rhi::UniformBlock::MAT4, "mv"},
 			{rhi::UniformBlock::VEC4, "col"},
-			{rhi::UniformBlock::INT , "useClipping"},
-			{rhi::UniformBlock::INT , "useVertexColor"}
+			{rhi::UniformBlock::INT , "clipMask"},
+			{rhi::UniformBlock::INT , "useVertexColor"},
+			{rhi::UniformBlock::FLOAT, "pointSize"},
+			{rhi::UniformBlock::INT , "useDepthBias"}
 			});
 
 		// create the buffer
@@ -74,8 +78,10 @@ public:
 
 		m_data.setMat4(MV, m.mvMatrix);
 		m_data.setVec4(COL, diffuse);
-		m_data.setInt (CLIP, (m.doClipping? 1 : 0));
+		m_data.setInt (CLIP, m.clipMask);
 		m_data.setInt (VCOL, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
+		m_data.setFloat(PSIZE, (m.pointSize < 1.f ? 1.f : m.pointSize));
+		m_data.setInt(DBIAS, (m.depthBias ? 1 : 0));
 	}
 };
 
@@ -88,11 +94,12 @@ QRhiVertexInputLayout PointShader::meshLayout()
 {
 	QRhiVertexInputLayout meshLayout;
 	meshLayout.setBindings({
-		{ 6 * sizeof(float) }
+		{ 8 * sizeof(float) }
 		});
 	meshLayout.setAttributes({
 		{ 0, 0, QRhiVertexInputAttribute::Float3, 0 }, // position
-		{ 0, 1, QRhiVertexInputAttribute::Float3, 3*sizeof(float)} // color
+		{ 0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float) }, // color
+		{ 0, 2, QRhiVertexInputAttribute::Float2, 6 * sizeof(float) } // corner
 		});
 	return meshLayout;
 }
@@ -101,7 +108,6 @@ rhi::MeshShaderResource* PointShader::createShaderResource(QRhi* rhi, QRhiBuffer
 {
 	return new PointShaderResource(rhi, globalBuf);
 }
-
 
 class LineShaderResource : public rhi::MeshShaderResource
 {
@@ -114,7 +120,7 @@ public:
 		m_data.create({
 			{rhi::UniformBlock::MAT4, "mv"},
 			{rhi::UniformBlock::VEC4, "col"},
-			{rhi::UniformBlock::INT , "useClipping" },
+			{rhi::UniformBlock::INT , "clipMask" },
 			{rhi::UniformBlock::INT , "useVertexColor" },
 			{rhi::UniformBlock::INT , "useTexture" }
 			});
@@ -143,7 +149,7 @@ public:
 
 		m_data.setMat4(MV, m.mvMatrix);
 		m_data.setVec4(COL, diffuse);
-		m_data.setInt (CLIP, (m.doClipping ? 1 : 0));
+		m_data.setInt (CLIP, m.clipMask);
 		m_data.setInt (VCOL, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
 		m_data.setInt (TEX , (m.mat.diffuseMap == GLMaterial::TEXTURE_1D ? 1 : 0));
 	}
@@ -173,6 +179,87 @@ rhi::MeshShaderResource* LineShader::createShaderResource(QRhi* rhi, QRhiBuffer*
 	return new LineShaderResource(rhi, globalBuf, tex1D);
 }
 
+//=============================================================================
+// Wide lines are rendered as screen-space quads, since most backends
+// (e.g. Metal, D3D, and Vulkan without the wideLines feature) only
+// support 1-pixel wide line primitives.
+class WideLineShaderResource : public rhi::MeshShaderResource
+{
+public:
+	// NOTE: the order of the members is chosen to satisfy std140 alignment rules,
+	// since rhi::UniformBlock packs members tightly.
+	enum { MV, COL, LWIDTH, CLIP, VCOL, TEX, DBIAS };
+
+public:
+	WideLineShaderResource(QRhi* rhi, QRhiBuffer* globalBuf, rhi::Texture& tex1D) : rhi::MeshShaderResource(rhi)
+	{
+		m_data.create({
+			{rhi::UniformBlock::MAT4 , "mv"},
+			{rhi::UniformBlock::VEC4 , "col"},
+			{rhi::UniformBlock::FLOAT, "lineWidth"},
+			{rhi::UniformBlock::INT  , "clipMask" },
+			{rhi::UniformBlock::INT  , "useVertexColor" },
+			{rhi::UniformBlock::INT  , "useTexture" },
+			{rhi::UniformBlock::INT  , "useDepthBias" }
+			});
+
+		// create the buffer
+		ubuf.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, m_data.size()));
+		ubuf->create();
+
+		// create resource binding
+		static const QRhiShaderResourceBinding::StageFlags visibility =
+			QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
+
+		srb.reset(rhi->newShaderResourceBindings());
+		srb->setBindings({
+				QRhiShaderResourceBinding::uniformBuffer(0, visibility, globalBuf),
+				QRhiShaderResourceBinding::uniformBuffer(1, visibility, ubuf.get()),
+				QRhiShaderResourceBinding::sampledTexture(2, visibility, tex1D.texture.get(), tex1D.sampler.get())
+			});
+		srb->create();
+	}
+
+	void setData(const rhi::MeshRenderItem& m) override
+	{
+		float diffuse[4] = { 0.f };
+		m.mat.diffuse.toFloat(diffuse);
+		m_data.setMat4 (MV, m.mvMatrix);
+		m_data.setVec4 (COL, diffuse);
+		m_data.setFloat(LWIDTH, (m.lineWidth < 1.f ? 1.f : m.lineWidth));
+		m_data.setInt  (CLIP, m.clipMask);
+		m_data.setInt  (VCOL, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
+		m_data.setInt  (TEX , (m.mat.diffuseMap == GLMaterial::TEXTURE_1D ? 1 : 0));
+		m_data.setInt  (DBIAS, (m.depthBias ? 1 : 0));
+	}
+};
+
+WideLineShader::WideLineShader(QRhi* rhi) : rhi::Shader(rhi)
+{
+	rhi::Shader::create("widelines.vert.qsb", "widelines.frag.qsb");
+}
+
+QRhiVertexInputLayout WideLineShader::meshLayout()
+{
+	QRhiVertexInputLayout meshLayout;
+	meshLayout.setBindings({
+		{ sizeof(WideLineShader::Vertex) }
+		});
+	meshLayout.setAttributes({
+		{ 0, 0, QRhiVertexInputAttribute::Float3, 0 }, // segment start point
+		{ 0, 1, QRhiVertexInputAttribute::Float3, 3 * sizeof(float) }, // segment end point
+		{ 0, 2, QRhiVertexInputAttribute::Float3, 6 * sizeof(float) }, // texture coordinate
+		{ 0, 3, QRhiVertexInputAttribute::Float4, 9 * sizeof(float) }, // color
+		{ 0, 4, QRhiVertexInputAttribute::Float2, 13 * sizeof(float) } // (endpoint, side)
+		});
+	return meshLayout;
+}
+
+rhi::MeshShaderResource* WideLineShader::createShaderResource(QRhi* rhi, QRhiBuffer* globalBuf, rhi::Texture& tex1D)
+{
+	return new WideLineShaderResource(rhi, globalBuf, tex1D);
+}
+
 class ColorShaderResource : public rhi::MeshShaderResource
 {
 public:
@@ -188,7 +275,7 @@ public:
 			{rhi::UniformBlock::FLOAT, "reflection"},
 			{rhi::UniformBlock::INT  , "useTexture"},
 			{rhi::UniformBlock::INT  , "useStipple"},
-			{rhi::UniformBlock::INT  , "useClipping"},
+			{rhi::UniformBlock::INT  , "clipMask"},
 			{rhi::UniformBlock::INT  , "useVertexColor"},
 			{rhi::UniformBlock::INT  , "useLighting"},
 			{rhi::UniformBlock::INT  , "frontOnly"},
@@ -230,7 +317,7 @@ public:
 		m_data.setFloat( 6, m.mat.reflection);
 		m_data.setInt  ( 7, (m.mat.diffuseMap == GLMaterial::TEXTURE_1D ? 1 : 0));
 		m_data.setInt  ( 8, ((m.mat.type == GLMaterial::HIGHLIGHT) || (m.mat.type == GLMaterial::GLASS) ? 1 : 0));
-		m_data.setInt  ( 9, (m.doClipping ? 1 : 0));
+		m_data.setInt  ( 9, m.clipMask);
 		m_data.setInt  (10, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR ? 1 : 0));
 		m_data.setInt  (11, (m.mat.type == GLMaterial::CONSTANT) || (m.mat.type == GLMaterial::OVERLAY) || (m.mat.type == GLMaterial::HIGHLIGHT) ? 0 : 1);
 		m_data.setInt  (12, (m.mat.frontOnly ? 1 : 0));
@@ -450,7 +537,7 @@ public:
 			{rhi::UniformBlock::MAT4, "mv"},
 			{rhi::UniformBlock::VEC4, "col"},
 			{rhi::UniformBlock::INT, "useStipple"},
-			{rhi::UniformBlock::INT, "useClipping"},
+			{rhi::UniformBlock::INT, "clipMask"},
 			{rhi::UniformBlock::INT, "useLighting"},
 			{rhi::UniformBlock::INT, "useVertexColor"},
 			});
@@ -476,7 +563,7 @@ public:
 		m_data.setMat4(0, m.mvMatrix);
 		m_data.setVec4(1, m.mat.diffuse);
 		m_data.setInt(2, (m.mat.type == GLMaterial::HIGHLIGHT) || (m.mat.type == GLMaterial::GLASS) ? 1 : 0);
-		m_data.setInt(3, (m.doClipping ? 1 : 0));
+		m_data.setInt(3, m.clipMask);
 		m_data.setInt(4, (m.mat.type == GLMaterial::HIGHLIGHT) || (m.mat.type == GLMaterial::CONSTANT) || (m.mat.type == GLMaterial::OVERLAY) ? 0 : 1);
 		m_data.setInt(5, (m.mat.diffuseMap == GLMaterial::VERTEX_COLOR) ? 1 : 0);
 	}

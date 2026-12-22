@@ -444,17 +444,6 @@ void CMainWindow::on_txtedit_textChanged()
 }
 
 //-----------------------------------------------------------------------------
-void CMainWindow::on_xmlTree_modelEdited()
-{
-    CXMLDocument* xmlDoc = dynamic_cast<CXMLDocument*>(GetDocument());
-	if (xmlDoc && xmlDoc->IsValid() && (xmlDoc->IsModified() == false))
-	{
-        xmlDoc->SetModifiedFlag();
-        UpdateTab(xmlDoc);
-	}
-}
-
-//-----------------------------------------------------------------------------
 // Read a file asynchronously
 // doc        : the document that is being modified 
 // fileName   : the file name of the file that is read
@@ -733,7 +722,10 @@ void CMainWindow::OpenDocument(const QString& fileName)
 	string sfile = filePath.toStdString();
 	if (reader->Open(sfile.c_str()) == false)
 	{
-		QMessageBox::critical(this, "FEBio Studio", QString("Failed to open file:\n%1").arg(filePath));
+		QString msg = QString("Failed to open file:\n%1").arg(filePath);
+		std::string err = reader->GetErrorString();
+		if (err.empty() == false) msg += QString("\n\n%1").arg(QString::fromStdString(err));
+		QMessageBox::critical(this, "FEBio Studio", msg);
 		delete reader;
 		delete doc;
 		return;
@@ -2104,8 +2096,8 @@ void CMainWindow::readSettings()
 		vs.m_nbgstyle = settings.value("bgStyle", vs.m_nbgstyle).toInt();
 
 		// display
-		vs.m_node_size = settings.value("nodeSize", vs.m_node_size).toInt();
-		vs.m_line_size = settings.value("lineWidth", vs.m_line_size).toInt();
+		vs.m_node_size = settings.value("nodeSize", vs.m_node_size).toFloat();
+		vs.m_line_size = settings.value("lineWidth", vs.m_line_size).toFloat();
 		vs.m_meshColor = GLColor(settings.value("meshColor", vs.m_meshColor.to_uint()).toUInt());
 		// alpha component used to not be stored so set it to default if zero
 		if (vs.m_meshColor.a == 0) vs.m_meshColor.a = 64;
@@ -2805,15 +2797,9 @@ void CMainWindow::ClearPythonLog()
 }
 
 //-----------------------------------------------------------------------------
-void CMainWindow::on_glview_pointPicked(const vec3d& r)
+void CMainWindow::onGlviewPointPicked(const vec3d& r)
 {
 	GetCreatePanel()->setInput(r);
-}
-
-//-----------------------------------------------------------------------------
-void CMainWindow::on_glview_selectionChanged()
-{
-	ReportSelection();
 }
 
 //-----------------------------------------------------------------------------
@@ -3261,7 +3247,7 @@ bool CMainWindow::DoModelCheck(CModelDocument* doc, bool askRunQuestion)
 	return true;
 }
 
-bool CMainWindow::ExportFEBioFile(CModelDocument* doc, const std::string& febFile, int febioFileVersion, bool allowHybridMesh, ProgressTracker* prg)
+bool CMainWindow::ExportFEBioFile(CModelDocument* doc, const std::string& febFile, int febioFileVersion, bool allowHybridMesh, bool plotCompression, ProgressTracker* prg)
 {
 	// try to save the file first
 	AddLogEntry(QString("Saving to %1 ...").arg(QString::fromStdString(febFile)));
@@ -3291,6 +3277,7 @@ bool CMainWindow::ExportFEBioFile(CModelDocument* doc, const std::string& febFil
 		FEBioExport4* feb = new FEBioExport4(fem);
 		feb->SetMixedMeshFlag(allowHybridMesh);
 		feb->SetProgressTracker(prg);
+		feb->SetPlotfileCompressionFlag(plotCompression);
 		writer = feb;
 	}
 	else
@@ -3664,7 +3651,7 @@ QString CMainWindow::GetCreatePluginPath() const { return ui->m_settings.createP
 void CMainWindow::SetSDKPath(const QString& s) { ui->m_settings.FEBioSDKPath = s; }
 void CMainWindow::SetCreatePluginPath(const QString& s) { ui->m_settings.createPluginPath = s; }
 
-void CMainWindow::on_planecut_dataChanged()
+void CMainWindow::onPlanecutDataChanged()
 {
 	CGLDocument* doc = GetGLDocument();
 	if (doc == nullptr) return;

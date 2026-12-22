@@ -96,6 +96,7 @@ CGLDocument::CGLDocument(CMainWindow* wnd) : CGLSceneDocument(wnd)
 	m_showTitle = false;
 	m_showSubtitle = false;
 	m_showLegend = false;
+	m_showAxes = true;
 }
 
 CGLDocument::~CGLDocument()

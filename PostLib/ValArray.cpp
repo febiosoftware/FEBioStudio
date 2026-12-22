@@ -37,6 +37,15 @@ void ValArray::clear()
 	m_data.clear(); 
 }
 
+void ValArray::create(const std::vector<int>& count, float value)
+{
+	int valsize = 0;
+	for (int i = 0; i < (int)count.size(); ++i) valsize += count[i];
+	m_data.resize(valsize, value);
+	m_index.resize(count.size() + 1, 0);
+	for (int i = 0; i < (int)count.size(); ++i) m_index[i + 1] = m_index[i] + count[i];
+}
+
 void ValArray::append(int items)
 {
 	if (m_index.empty()) m_index.push_back(0);

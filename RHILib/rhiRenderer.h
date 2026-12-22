@@ -35,14 +35,24 @@ SOFTWARE.*/
 #include "rhiGradientRenderPass.h"
 #include "rhiOverlay.h"
 #include "rhiCanvas.h"
+#include <cstdint>
 #include <chrono>
 using namespace std::chrono;
 using dseconds = duration<double>;
 
+namespace rhi
+{
+	constexpr int MAX_CLIP_PLANES = 6;
+}
+
 class GlobalUniformBlock
 {
 public:
-	enum { PROJMATRIX, LIGHTPOS, LIGHTAMB, LIGHTDIFF, LIGHTSPEC, CLIPPLANE, LIGHTON, POINTSIZE, ZOFFSET};
+	enum { 
+		PROJMATRIX, 
+		LIGHTPOS, LIGHTAMB, LIGHTDIFF, LIGHTSPEC, 
+		CLIPPLANE1, CLIPPLANE2, CLIPPLANE3, CLIPPLANE4, CLIPPLANE5, CLIPPLANE6,
+		VIEWPORT_SIZE, LIGHTON, POINTSIZE, ZOFFSET};
 
 public:
 	GlobalUniformBlock() {}
@@ -58,10 +68,11 @@ public:
 	void setAmbientColor(GLColor c);
 	void setDiffuseColor(GLColor c);
 	void setSpecularColor(GLColor c);
-	void setClipPlane(const float f[4]);
+	void setClipPlane(int clipPlane, const float f[4]);
 	void setLightEnabled(bool b);
 	void setPointSize(float s);
 	void setZOffset(float z);
+	void setViewportSize(int w, int h);
 
 private:
 	rhi::UniformBlock m_ub;
@@ -81,6 +92,11 @@ class rhiRenderer : public QObject, public GLRenderEngine
 		double totalSec = 0;
 
 		void update();
+	};
+
+	struct ClipPlane
+	{
+		float plane[4] = {0.f, 0.f, 0.f, 0.f};
 	};
 
 public:
@@ -119,6 +135,13 @@ public:
 	void setLightEnabled(unsigned int lightIndex, bool b) override;
 
 	void setPointSize(float s) override;
+	void setLineWidth(float w) override;
+
+	float pointSize() override { return m_pointSize; }
+	float lineWidth() override { return m_lineWidth; }
+
+	void setDepthBiasEnabled(bool b) override { m_depthBias = b; }
+	bool depthBiasEnabled() override { return m_depthBias; }
 
 	void setClearColor(const GLColor& c) override;
 
@@ -166,8 +189,17 @@ public:
 
 	void setTriadInfo(const QMatrix4x4& m, QRhiViewport vp);
 
+	void showTriad(bool b);
+
 private:
 	QMatrix4x4 modelViewMatrix() const;
+
+	// returns the render pass that should be used for rendering lines
+	rhi::MeshRenderPass* linePass(bool wide, bool overlay);
+
+	// point size and line width in physical pixels (i.e. scaled by the device pixel ratio)
+	float pixelPointSize() const;
+	float pixelLineWidth() const;
 
 signals:
 	void captureFrameReady(QImage img);
@@ -183,6 +215,8 @@ private:
 	// 3D render passes
 	std::unique_ptr<LineRenderPass> m_linePass;
 	std::unique_ptr<LineRenderPass> m_lineOverlayPass;
+	std::unique_ptr<WideLineRenderPass> m_wideLinePass;
+	std::unique_ptr<WideLineRenderPass> m_wideLineOverlayPass;
 	std::unique_ptr<PointRenderPass> m_pointPass;
 	std::unique_ptr<PointRenderPass> m_pointOverlayPass;
 	std::unique_ptr<TwoPassSolidRenderPass> m_solidPass;
@@ -224,8 +258,11 @@ private:
 	vec3f m_light;
 	QColor m_clearColor;
 	GLMaterial m_currentMat;
-	bool m_clipEnabled = false;
-	float clipPlane[4];
+	uint32_t m_clipPlaneMask = 0;
+	ClipPlane m_clipPlane[rhi::MAX_CLIP_PLANES];
 	bool useEnvMap = false;
+	float m_pointSize = 1.f;
+	float m_lineWidth = 1.f;
+	bool m_depthBias = true;
 	FrontFace m_frontFace = FrontFace::COUNTER_CLOCKWISE;
 };

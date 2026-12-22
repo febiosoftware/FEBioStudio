@@ -164,6 +164,9 @@ void CModelDocument::Activate()
 
 	m_context->Pull();
 
+	GLScene* scene = GetScene();
+	if (scene) scene->Activate();
+
 	// reset active module
 	FEBio::SetActiveProject(&m_Project);
 }

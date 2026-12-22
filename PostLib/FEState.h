@@ -65,9 +65,9 @@ struct EDGEDATA
 //! Data structure for storing element information
 struct ELEMDATA
 {
-	float			m_val;		//!< current element value
-	unsigned int	m_state;	//!< state flags
-	float			m_h[FSElement::MAX_NODES];		//!< shell thickness (TODO: Can we move this to the face data?)
+	float			m_val = 0.f;	//!< current element value
+	unsigned int	m_state = StatusFlags::VISIBLE;	//!< state flags
+	float*			m_h = nullptr;	//!< shell thickness (this is a pointer into the FEState::m_h buffer)
 };
 
 //! Data structure for storing face information
@@ -201,6 +201,8 @@ public:
 	std::vector<EDGEDATA>	m_EDGE;		//!< edge data
 	std::vector<FACEDATA>	m_FACE;		//!< face data
 	std::vector<ELEMDATA>	m_ELEM;		//!< element data
+
+	std::vector<float> m_h;		//!< shell thickness data
 
 	std::vector<OBJ_POINT_DATA>	m_objPt;		//!< object point data
 	std::vector<OBJ_LINE_DATA>	m_objLn;		//!< object line data

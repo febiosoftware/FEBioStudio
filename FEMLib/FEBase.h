@@ -119,6 +119,7 @@ class FSCoreBase : public FSObject
 {
 public:
 	FSCoreBase();
+	virtual ~FSCoreBase();
 
 public:
 	// get number of properties

@@ -1203,21 +1203,19 @@ void FEBioInputModel::CopyMeshSelections()
 		}
 
 		// create the part lists
-		GModel& gm = GetFSModel().GetModel();
 		for (int j = 0; j < part->DomainLists(); ++j)
 		{
 			DomainList& dl = part->GetDomainList(j);
-			GPartList* partList = new GPartList(&gm);
-			partList->SetName(dl.m_name);
+			FSPartSet* partSet = new FSPartSet(pm);
+			partSet->SetName(dl.m_name);
 
 			for (int k = 0; k < dl.m_domList.size(); ++k)
 			{
 				const std::string& s = dl.m_domList[k]->name();
 				GPart* pg = po->FindPartFromName(s.c_str());
-				if (pg) partList->add(pg->GetID());
+				if (pg) partSet->add(pg->GetLocalID());
+				pm->AddFEPartSet(partSet);
 			}
-
-			gm.AddPartList(partList);
 		}
 	}
 }
@@ -1657,12 +1655,36 @@ FSElemSet* FEBioInputModel::FindNamedElementSet(const std::string& name)
 
 FSPartSet* FEBioInputModel::FindNamedPartSet(const std::string& name)
 {
-	return dynamic_cast<FSPartSet*>(FindNamedSelection(name, MESH_ITEM_FLAGS::FE_PART_FLAG));
+	// search all objects
+	for (int n = 0; n < Instances(); ++n)
+	{
+		PartInstance& part = *GetInstance(n);
+
+		GObject* po = part.GetGObject();
+		FSMesh* pm = po->GetFEMesh();
+		if (pm)
+		{
+			int N = po->FEPartSets();
+			for (int i = 0; i < N; ++i)
+			{
+				FSPartSet* pg = po->GetFEPartSet(i);
+				if (pg->GetName() == name) return pg;
+			}
+		}
+	}
+	return nullptr;
 }
 
 GPartList* FEBioInputModel::FindNamedPartList(const std::string& name)
 {
-	return dynamic_cast<GPartList*>(FindNamedSelection(name, MESH_ITEM_FLAGS::FE_PART_FLAG));
+	// TODO: GPartLists are not properly searched by FindNamedSelection below, so we're just implementing our own search here.
+	GModel& gm = GetFSModel().GetModel();
+	for (int i=0; i<gm.PartLists(); ++i)
+	{
+		GPartList* pg = gm.PartList(i);
+		if (pg->GetName() == name) return pg;
+	}
+	return nullptr;
 }
 
 //-----------------------------------------------------------------------------
@@ -1740,16 +1762,16 @@ FSItemListBuilder* FEBioInputModel::FindNamedSelection(const std::string& name, 
 				if (pg->GetName() == sname) return pg;
 			}
 
-			// the element set can also refer to a part
-			GModel& gm = GetFSModel().GetModel();
-			GPart* part = po->FindPartFromName(sname.c_str());
-			if (part)
-			{
-				GPartList* pg = new GPartList(&gm);
-				pg->add(part->GetID());
-				gm.AddPartList(pg);
-				return pg;
-			}
+			//// the element set can also refer to a part
+			//GModel& gm = GetFSModel().GetModel();
+			//GPart* part = po->FindPartFromName(sname.c_str());
+			//if (part)
+			//{
+			//	GPartList* pg = new GPartList(&gm);
+			//	pg->add(part->GetID());
+			//	gm.AddPartList(pg);
+			//	return pg;
+			//}
 		}
 
 		if (filter & MESH_ITEM_FLAGS::FE_FACE_FLAG)

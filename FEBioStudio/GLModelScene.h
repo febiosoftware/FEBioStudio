@@ -303,6 +303,8 @@ public:
 
 	void Update() override;
 
+	void Activate() override;
+
 	GLMesh& GetSelectionMesh() { return m_selectionMesh; }
 
 	void UpdateSelectionMesh(FESelection* sel);
@@ -362,4 +364,6 @@ private:
 	OBJECT_COLOR_MODE	m_objectColor;
 
 	bool m_buildScene;
+
+	bool m_resetPlaneCuts = true;
 };

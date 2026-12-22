@@ -67,12 +67,14 @@ public:
 	struct Vertex {
 		vec3f r; // coordinate
 		vec3f c; // color
+		vec2f corner;
 		void operator = (const GLMesh::NODE& nd) 
 		{ 
 			r = nd.r; 
 			float f[4] = { 0 };
 			nd.c.toFloat(f);
 			c = vec3f(f[0], f[1], f[2]);
+			corner = vec2f(0, 0); // Set by PointMesh when expanding the node.
 		}
 	};
 
@@ -83,6 +85,7 @@ public:
 
 	static rhi::MeshShaderResource* createShaderResource(QRhi* rhi, QRhiBuffer* globalBuf);
 };
+
 
 class LineShader : public rhi::Shader
 {
@@ -102,6 +105,27 @@ public:
 
 public:
 	LineShader(QRhi* rhi);
+
+	QRhiVertexInputLayout meshLayout() override;
+
+	static rhi::MeshShaderResource* createShaderResource(QRhi* rhi, QRhiBuffer* globalBuf, rhi::Texture& tex1D);
+};
+
+// Shader for rendering lines that are wider than one pixel. Each line segment
+// is expanded into a screen-aligned quad (two triangles) in the vertex shader.
+class WideLineShader : public rhi::Shader
+{
+public:
+	struct Vertex {
+		vec3f a; // segment start point
+		vec3f b; // segment end point
+		vec3f t; // texture coordinate (of this vertex' endpoint)
+		float c[4] = { 0.f }; // color (of this vertex' endpoint)
+		float e[2] = { 0.f }; // e[0] = endpoint (0 = a, 1 = b), e[1] = side (-1 or +1)
+	};
+
+public:
+	WideLineShader(QRhi* rhi);
 
 	QRhiVertexInputLayout meshLayout() override;
 
