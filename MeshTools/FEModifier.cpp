@@ -1316,10 +1316,10 @@ FSMesh* FEQuad2Tri::Apply(FSMesh *pm)
 }
 
 //=============================================================================
-// FETri2Quad
+// FETri2QuadSplit
 //-----------------------------------------------------------------------------
 
-FSMesh* FETri2Quad::Apply(FSMesh* pm)
+FSMesh* FETri2QuadSplit::Apply(FSMesh* pm)
 {
 	assert(pm);
 	if (pm == nullptr) return nullptr;
@@ -1475,6 +1475,136 @@ FSMesh* FETri2Quad::Apply(FSMesh* pm)
 }
 
 //=============================================================================
+FSMesh* FETri2QuadGreedy::Apply(FSMesh* pm)
+{
+	if (pm == nullptr) return nullptr;
+	if (!pm->IsType(FE_TRI3))
+	{
+		setErrorString("This modifier only works on triangle meshes.");
+		return nullptr;
+	}
+
+	const int NT = pm->Elements();
+	if (NT != pm->Faces()) return nullptr;
+
+	std::vector<int> partner(NT, -1);		// triangle --> partner triangle
+	std::vector<int> quadNodes(NT * 4, -1);	// quad node ordering stored with the first triangle
+
+	// directed edge (a,b) --> triangle
+	std::map<std::pair<int, int>, int> dedge;
+	for (int t = 0; t < NT; ++t)
+	{
+		FSElement& el = pm->Element(t);
+		int* en = el.m_node;
+		for (int k = 0; k < 3; ++k)
+			dedge[{ en[k], en[(k + 1) % 3] }] = t;
+	}
+
+	struct Cand { double score; int t1, t2; int q[4]; };
+	std::vector<Cand> cands;
+	const double dmax = 50.0 * 3.14159265358979 / 180.0;	// max deviation of a corner from 90 degrees
+	for (int t1 = 0; t1 < NT; ++t1)
+	{
+		FSElement& el = pm->Element(t1);
+		int* en = el.m_node;
+
+		for (int k = 0; k < 3; ++k)
+		{
+			int u = en[k], v = en[(k + 1) % 3], w1 = en[(k + 2) % 3];
+			auto it = dedge.find({ v, u });
+			if (it == dedge.end()) continue;
+			int t2 = it->second;
+			if (t2 <= t1) continue;
+			if (el.m_gid != pm->Element(t2).m_gid) continue;
+			int w2 = -1;
+			for (int j = 0; j < 3; ++j)
+			{
+				int a = pm->Element(t2).m_node[j];
+				if ((a != u) && (a != v)) w2 = a;
+			}
+			if (w2 < 0) continue;
+
+			int q[4] = { u, w2, v, w1 };
+			vec3d n = (pm->Node(v).r - pm->Node(u).r) ^ (pm->Node(w1).r - pm->Node(u).r);
+			double nl = n.norm();
+			if (nl == 0) continue;
+			n /= nl;
+
+			bool ok = true;
+			double worst = 0;
+			for (int c = 0; c < 4 && ok; ++c)
+			{
+				vec3d a = pm->Node(q[(c + 3) % 4]).r - pm->Node(q[c]).r;
+				vec3d b = pm->Node(q[(c + 1) % 4]).r - pm->Node(q[c]).r;
+				double la = a.norm(), lb = b.norm();
+				if ((la == 0) || (lb == 0)) { ok = false; break; }
+				// interior angle at corner c (convexity: b x a must point along n)
+				double sn = ((b ^ a) * n) / (la * lb);
+				double cs = (a * b) / (la * lb);
+				if (sn <= 0) { ok = false; break; }
+				double ang = std::atan2(sn, cs);
+				worst = std::max(worst, std::fabs(ang - 0.5 * 3.14159265358979));
+			}
+			if (!ok || (worst > dmax)) continue;
+
+			Cand cd; cd.score = worst; cd.t1 = t1; cd.t2 = t2;
+			for (int c = 0; c < 4; ++c) cd.q[c] = q[c];
+			cands.push_back(cd);
+		}
+	}
+	std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.score < b.score; });
+	for (const Cand& cd : cands)
+	{
+		if ((partner[cd.t1] != -1) || (partner[cd.t2] != -1)) continue;
+		partner[cd.t1] = cd.t2; partner[cd.t2] = cd.t1;
+		for (int c = 0; c < 4; ++c) quadNodes[cd.t1 * 4 + c] = cd.q[c];
+	}
+
+	// count elements
+	int ne = 0;
+	for (int t = 0; t < NT; ++t)
+	{
+		if (partner[t] == -1) ne++;
+		else if (quadNodes[t * 4] != -1) ne++;
+	}
+
+	FSMesh* mesh = new FSMesh();
+	mesh->Create((int)pm->Nodes(), ne, ne, 0);
+	for (size_t i = 0; i < pm->Nodes(); ++i) mesh->Node((int)i).r = pm->Node((int)i).r;
+
+	int e = 0;
+	for (int t = 0; t < NT; ++t)
+	{
+		bool isQuad = (partner[t] != -1);
+		if (isQuad && (quadNodes[t * 4] == -1)) continue;	// the second triangle of a pair
+
+		FSFace& oldFace = pm->Face(t);
+		FSElement& oldEl = pm->Element(t);
+
+		FSFace& face = mesh->Face(e);
+		FSElement& el = mesh->Element(e);
+		face.m_gid = oldFace.m_gid;
+		el.m_gid = oldEl.m_gid;
+		if (isQuad)
+		{
+			face.SetType(FE_FACE_QUAD4);
+			el.SetType(FE_QUAD4);
+			for (int k = 0; k < 4; ++k) face.n[k] = el.m_node[k] = quadNodes[t * 4 + k];
+		}
+		else
+		{
+			face.SetType(FE_FACE_TRI3);
+			el.SetType(FE_TRI3);
+			for (int k = 0; k < 3; ++k) face.n[k] = el.m_node[k] = oldEl.m_node[k];
+			face.n[3] = el.m_node[3] = face.n[2];
+		}
+		e++;
+	}
+	mesh->RebuildMesh();
+	return mesh;
+}
+
+//=============================================================================
 // RefineMesh
 //-----------------------------------------------------------------------------
 
@@ -1596,7 +1726,8 @@ enum ConvertMeshOptions {
 	QUAD8_TO_QUAD4,
 	TRI3_TO_TRI6,
 	TRI6_TO_TRI3,
-	TRI3_TO_QUAD4,
+	TRI3_TO_QUAD4_SPLIT,
+	TRI3_TO_QUAD4_GREEDY,
 	LINEAR_TO_QUADRATIC,
 	QUADRATIC_TO_LINEAR,
 	END_OF_LIST // this has to be the last item!
@@ -1621,7 +1752,8 @@ const char* FEConvertMeshOptions[] = {
 		"Quad8 to Quad4",
 		"Tri3 to Tri6",
 		"Tri6 to Tri3",
-		"Tri3 to Quad4",
+		"Tri3 to Quad4 (split)",
+		"Tri3 to Quad4 (greedy)",
 		"Linear to Quadratic",
 		"Quadratic to Linear" };
 
@@ -1705,7 +1837,7 @@ bool FEConvertMesh::UpdateData(bool bsave)
 	case FE_HEX20: buildMeshConvertOptions(sz, HEX20_TO_HEX8, END_OF_LIST); break;
     case FE_PENTA6: buildMeshConvertOptions(sz, PENTA6_TO_TET4, PENTA6_TO_PENTA15, END_OF_LIST); break;
 	case FE_QUAD8: buildMeshConvertOptions(sz, QUAD8_TO_QUAD4, END_OF_LIST); break;
-	case FE_TRI3 : buildMeshConvertOptions(sz, TRI3_TO_TRI6, TRI3_TO_QUAD4, END_OF_LIST); break;
+	case FE_TRI3 : buildMeshConvertOptions(sz, TRI3_TO_TRI6, TRI3_TO_QUAD4_SPLIT, TRI3_TO_QUAD4_GREEDY, END_OF_LIST); break;
 	case FE_TRI6 : buildMeshConvertOptions(sz, TRI6_TO_TRI3, END_OF_LIST); break;
 	default:
 		// add them all
@@ -1740,7 +1872,8 @@ FSMesh* FEConvertMesh::Apply(FSMesh* pm)
 	switch (nmod)
 	{
 	case QUAD4_TO_TRI3 : m_mod = new FEQuad2Tri; break;
-	case TRI3_TO_QUAD4 : m_mod = new FETri2Quad; break;
+	case TRI3_TO_QUAD4_SPLIT : m_mod = new FETri2QuadSplit; break;
+	case TRI3_TO_QUAD4_GREEDY : m_mod = new FETri2QuadGreedy; break;
 	case HEX8_TO_TET4  : m_mod = new FEHex2Tet; break;
 	case TET4_TO_TET5  : m_mod = new FETet4ToTet5; break;
 	case TET4_TO_TET10 : m_mod = new FETet4ToTet10(bsmooth); break;
@@ -1770,6 +1903,10 @@ FSMesh* FEConvertMesh::Apply(FSMesh* pm)
 	if (m_mod)
 	{
 		FSMesh* newMesh = m_mod->Apply(pm);
+		if (!m_mod->GetErrorString().empty())
+		{
+			setErrorString(m_mod->GetErrorString());
+		}
 		FEModifier* tmp = m_mod; m_mod = nullptr;
 		delete tmp;
 		return newMesh;

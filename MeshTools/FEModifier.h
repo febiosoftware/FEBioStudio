@@ -204,10 +204,17 @@ public:
 //-----------------------------------------------------------------------------
 // Convert a tri3 mesh to a quad mesh
 //
-class FETri2Quad : public FEModifier
+class FETri2QuadSplit : public FEModifier
 {
 public:
-	FETri2Quad() : FEModifier("Tri2Quad") {}
+	FETri2QuadSplit() : FEModifier("Tri2QuadSplit") {}
+	FSMesh* Apply(FSMesh* pm);
+};
+
+class FETri2QuadGreedy : public FEModifier
+{
+public:
+	FETri2QuadGreedy() : FEModifier("Tri2QuadGreedy") {}
 	FSMesh* Apply(FSMesh* pm);
 };
 
