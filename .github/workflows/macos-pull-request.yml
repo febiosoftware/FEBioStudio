@@ -5,6 +5,7 @@ on:
       - opened
       - edited
       - synchronize
+      - reopened
     branches:
       - 'develop'
 permissions:
@@ -12,8 +13,11 @@ permissions:
   contents: read  # This is required for actions/checkout
 jobs:
   call_workflow:
+    name: MacOS Pull Request
+    if: ${{ !github.event.pull_request.head.repo.fork }}
     uses: febiosoftware/febio-workflows/.github/workflows/macos-reusable.yml@develop
     with:
+      checkout-ref: ${{ github.event.pull_request.head.sha }}
       package-name: febio-studio
       requires-sdk: true
       publish: false
