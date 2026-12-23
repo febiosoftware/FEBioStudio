@@ -395,7 +395,7 @@ void GOCCObject::BuildGMesh()
 				int globalIdx = edgeMap.FindIndex(aEdge) - 1; assert(globalIdx >= 0);
 
 				Standard_Integer nbNodes = aPT->NbNodes();
-				const TColStd_Array1OfInteger& nodeList = aPT->Nodes();
+				const auto& nodeList = aPT->Nodes();
 				for (Standard_Integer j = 1; j < nbNodes; j++, edges++) {
 					int inode0 = nodeList.Value(j);
 					int inode1 = nodeList.Value(j + 1);
