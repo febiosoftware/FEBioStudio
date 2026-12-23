@@ -1145,22 +1145,12 @@ void CMainWindow::on_actionCollapseTransform_triggered()
 		return;
 	}
 
-	// make sure the objects are all editable meshes
-	std::vector<GMeshObject*> objList;
-	for (int i = 0; i < sel->Size(); ++i)
-	{
-		GMeshObject* po = dynamic_cast<GMeshObject*>(sel->Object(i));
-		if (po == nullptr)
-		{
-			QMessageBox::critical(this, "FEBio Studio", "Collapsing transforms can only be done on editable meshes.");
-			return;
-		}
-		objList.push_back(po);
-	}
-
 	// apply the collapse
 	// TODO: put this is a command
-	for (auto po : objList) po->CollapseTransform();
+	bool ok = false;
+	for (int i = 0; i < sel->Size(); ++i) ok |= sel->Object(i)->CollapseTransform();
+
+	if (!ok) QMessageBox::critical(this, "FEBio Studio", "Could not collapse transform for the selected object(s).");
 
 	RedrawGL();
 }
@@ -1601,6 +1591,177 @@ void CMainWindow::on_actionExtract_triggered()
 			QMessageBox::critical(this, "Extract Selection", "Failed to extract selection.");
 		}
 	}
+}
+
+void CMainWindow::on_actionBooleanUnion_triggered()
+{
+	CModelDocument* doc = dynamic_cast<CModelDocument*>(GetDocument());
+	if (doc == nullptr) return;
+
+	// make sure we have an object selection
+	FESelection* currentSelection = doc->GetCurrentSelection();
+	if (currentSelection->Type() != SELECT_OBJECTS)
+	{
+		QMessageBox::critical(this, "Merge", "Cannot apply union to selection.");
+		return;
+	}
+
+	GObjectSelection* sel = dynamic_cast<GObjectSelection*>(currentSelection);
+	if (sel == nullptr) return;
+
+	if (sel->Count() < 2)
+	{
+		QMessageBox::critical(this, "Boolean Union", "You need to select at least two objects.");
+		return;
+	}
+
+	std::vector<GObject*> objects;
+	for (int i = 0; i < sel->Count(); ++i) objects.push_back(sel->Object(i));
+
+	GModel& m = *doc->GetGModel();
+	GObject* newObject = m.ApplyBooleanOperation(objects, BooleanOperation::BOOLEAN_UNION);
+	if (newObject == nullptr)
+	{
+		QMessageBox::critical(this, "Boolean Union", "Cannot apply union to selection.");
+		return;
+	}
+
+	// we need to delete the selected objects and add the new object
+	// create the command that will do the attaching
+	CCmdGroup* pcmd = new CCmdGroup("Boolean Union");
+	for (int i = 0; i < sel->Count(); ++i)
+	{
+		// remove the old object
+		GObject* po = sel->Object(i);
+		pcmd->AddCommand(new CCmdDeleteGObject(&m, po));
+	}
+	// add the new object
+	pcmd->AddCommand(new CCmdAddAndSelectObject(&m, newObject));
+
+	// perform the operation
+	doc->DoCommand(pcmd);
+
+	// update UI
+	Update(0, true);
+}
+
+void CMainWindow::on_actionBooleanSubtract_triggered()
+{
+	CModelDocument* doc = dynamic_cast<CModelDocument*>(GetDocument());
+	if (doc == nullptr) return;
+
+	// make sure we have an object selection
+	FESelection* currentSelection = doc->GetCurrentSelection();
+	if (currentSelection->Type() != SELECT_OBJECTS)
+	{
+		QMessageBox::critical(this, "Merge", "Cannot apply union to selection.");
+		return;
+	}
+
+	GObjectSelection* sel = dynamic_cast<GObjectSelection*>(currentSelection);
+	if (sel == nullptr) return;
+
+	if (sel->Count() < 2)
+	{
+		QMessageBox::critical(this, "Boolean Subtract", "You need to select at least two objects.");
+		return;
+	}
+
+	std::vector<GObject*> objects;
+	for (int i = 0; i < sel->Count(); ++i) objects.push_back(sel->Object(i));
+
+	// for subtraction, we need to know the "target", i.e. the left operand of the operation.
+	QStringList objNames;
+	for (int i = 0; i < sel->Count(); ++i) objNames << sel->Object(i)->GetName().c_str();
+	QString selectedItem = QInputDialog::getItem(this, "Boolean Subtract", "Select target object:", objNames, 0, false);
+	if (selectedItem.isEmpty()) return;
+	int targetIndex = objNames.indexOf(selectedItem);
+	if (targetIndex < 0) return;
+	if (targetIndex > 0)
+	{
+		// swap the target object to the front of the selection list
+		GObject* po = objects[0];
+		objects[0] = objects[targetIndex];
+		objects[targetIndex] = po;
+	}
+
+	GModel& m = *doc->GetGModel();
+	GObject* newObject = m.ApplyBooleanOperation(objects, BooleanOperation::BOOLEAN_DIFFERENCE);
+	if (newObject == nullptr)
+	{
+		QMessageBox::critical(this, "Boolean Subtract", "Cannot apply subtract to selection.");
+		return;
+	}
+
+	// we need to delete the selected objects and add the new object
+	// create the command that will do the attaching
+	CCmdGroup* pcmd = new CCmdGroup("Boolean Subtract");
+	for (int i = 0; i < sel->Count(); ++i)
+	{
+		// remove the old object
+		GObject* po = sel->Object(i);
+		pcmd->AddCommand(new CCmdDeleteGObject(&m, po));
+	}
+	// add the new object
+	pcmd->AddCommand(new CCmdAddAndSelectObject(&m, newObject));
+
+	// perform the operation
+	doc->DoCommand(pcmd);
+
+	// update UI
+	Update(0, true);
+}
+
+void CMainWindow::on_actionBooleanIntersect_triggered()
+{
+	CModelDocument* doc = dynamic_cast<CModelDocument*>(GetDocument());
+	if (doc == nullptr) return;
+
+	// make sure we have an object selection
+	FESelection* currentSelection = doc->GetCurrentSelection();
+	if (currentSelection->Type() != SELECT_OBJECTS)
+	{
+		QMessageBox::critical(this, "Merge", "Cannot apply intersect to selection.");
+		return;
+	}
+
+	GObjectSelection* sel = dynamic_cast<GObjectSelection*>(currentSelection);
+	if (sel == nullptr) return;
+
+	if (sel->Count() < 2)
+	{
+		QMessageBox::critical(this, "Boolean Intersect", "You need to select at least two objects.");
+		return;
+	}
+
+	std::vector<GObject*> objects;
+	for (int i = 0; i < sel->Count(); ++i) objects.push_back(sel->Object(i));
+
+	GModel& m = *doc->GetGModel();
+	GObject* newObject = m.ApplyBooleanOperation(objects, BooleanOperation::BOOLEAN_INTERSECTION);
+	if (newObject == nullptr)
+	{
+		QMessageBox::critical(this, "Boolean Intersect", "Cannot apply intersect to selection.");
+		return;
+	}
+
+	// we need to delete the selected objects and add the new object
+	// create the command that will do the attaching
+	CCmdGroup* pcmd = new CCmdGroup("Boolean Intersect");
+	for (int i = 0; i < sel->Count(); ++i)
+	{
+		// remove the old object
+		GObject* po = sel->Object(i);
+		pcmd->AddCommand(new CCmdDeleteGObject(&m, po));
+	}
+	// add the new object
+	pcmd->AddCommand(new CCmdAddAndSelectObject(&m, newObject));
+
+	// perform the operation
+	doc->DoCommand(pcmd);
+
+	// update UI
+	Update(0, true);
 }
 
 void CMainWindow::on_actionPurge_triggered()

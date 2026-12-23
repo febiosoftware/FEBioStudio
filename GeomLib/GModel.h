@@ -48,6 +48,13 @@ class FSItemListBuilder;
 class GDiscreteObject;
 class GDiscreteElementSet;
 
+enum class BooleanOperation
+{
+	BOOLEAN_UNION,
+	BOOLEAN_INTERSECTION,
+	BOOLEAN_DIFFERENCE
+};
+
 //-----------------------------------------------------------------------------
 // The GModel class manages all GObjects and GGroups that are created by
 // the user.
@@ -246,6 +253,8 @@ public:
 
 	// merge a "discrete" object with the rest
 	GObject* MergeDiscreteObject(std::vector<GObject*> discreteObjects, std::vector<GObject*>& objList, double tol);
+
+	GObject* ApplyBooleanOperation(std::vector<GObject*> objects, BooleanOperation operation);
 
 public:
 	// show (or hide if bshow==false) a list of objects
