@@ -1944,6 +1944,9 @@ void CMainWindow::writeSettings()
 		settings.setValue("defaultFGColor", (int)vs.m_defaultFGColor.to_uint());
 		settings.setValue("tagFontSize", vs.m_tagFontSize);
 		settings.setValue("defaultWidgetFont", GLWidget::get_default_font());
+		settings.setValue("activeColor", vs.m_activeColor.to_uint());
+		settings.setValue("pickColor1", vs.m_pickColor[0].to_uint());
+		settings.setValue("pickColor2", vs.m_pickColor[1].to_uint());
 
 		// FEBio
 		settings.setValue("loadFEBioConfigFile", ui->m_settings.loadFEBioConfigFile);
@@ -2108,6 +2111,9 @@ void CMainWindow::readSettings()
 		vs.m_tagFontSize = settings.value("tagFontSize", vs.m_tagFontSize).toInt();
 		QFont font = settings.value("defaultWidgetFont", GLWidget::get_default_font()).value<QFont>();
 		GLWidget::set_default_font(font);
+		vs.m_activeColor = GLColor(settings.value("activeColor", vs.m_activeColor.to_uint()).toUInt());
+		vs.m_pickColor[0] = GLColor(settings.value("pickColor1", vs.m_pickColor[0].to_uint()).toUInt());
+		vs.m_pickColor[1] = GLColor(settings.value("pickColor2", vs.m_pickColor[1].to_uint()).toUInt());
 
 		// FEBio
 		ui->m_settings.loadFEBioConfigFile = settings.value("loadFEBioConfigFile", true).toBool();

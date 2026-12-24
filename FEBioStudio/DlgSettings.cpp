@@ -91,7 +91,7 @@ public:
 	{
 		addDoubleProperty(&m_nodeSize, "Size of nodes");
 		addDoubleProperty(&m_lineSize, "Line width");
-		addColorProperty (&m_meshColor, "Mesh color"  );
+		addColorProperty (&m_meshColor, "Mesh color (build side only)");
 		addDoubleProperty(&m_meshOpacity, "Mesh opacity")->setFloatRange(0, 1);
 		addBoolProperty  (&m_bnormal, "Show normals"  );
 		addDoubleProperty(&m_scaleNormal, "Normals scale factor");
@@ -104,6 +104,9 @@ public:
 		addEnumProperty(&m_defaultFGColorOption, "Default text color option")->setEnumValues(QStringList() << "Theme" << "Custom");
 		addColorProperty(&m_defaultFGColor, "Custom text color");
 		addIntProperty(&m_tagFontSize, "Tag font size")->setIntRange(5, 100);
+		addColorProperty(&m_activeColor, "Active/hover color");
+		addColorProperty(&m_pickColor[0], "highlight: first list color");
+		addColorProperty(&m_pickColor[1], "highlight: additional list color");
 	}
 
 public:
@@ -120,6 +123,8 @@ public:
 	bool	m_showHighlights;
 	bool	m_identifyBackfacing;
 	int		m_tagFontSize;
+	QColor m_activeColor;
+	QColor m_pickColor[2];
 };
 
 //-----------------------------------------------------------------------------
@@ -1255,6 +1260,9 @@ void CDlgSettings::UpdateSettings()
 	ui->m_display->m_defaultFGColorOption = view.m_defaultFGColorOption;
 	ui->m_display->m_defaultFGColor = toQColor(view.m_defaultFGColor);
 	ui->m_display->m_tagFontSize = view.m_tagFontSize;
+	ui->m_display->m_activeColor = toQColor(view.m_activeColor);
+	ui->m_display->m_pickColor[0] = toQColor(view.m_pickColor[0]);
+	ui->m_display->m_pickColor[1] = toQColor(view.m_pickColor[1]);
 
 	ui->m_physics->m_showRigidBodies = view.m_brigid;
 	ui->m_physics->m_showRigidJoints = view.m_bjoint;
@@ -1340,6 +1348,9 @@ void CDlgSettings::apply()
 	view.m_defaultFGColorOption = ui->m_display->m_defaultFGColorOption;
 	view.m_defaultFGColor = toGLColor(ui->m_display->m_defaultFGColor);
 	view.m_tagFontSize = ui->m_display->m_tagFontSize;
+	view.m_activeColor = toGLColor(ui->m_display->m_activeColor);
+	view.m_pickColor[0] = toGLColor(ui->m_display->m_pickColor[0]);
+	view.m_pickColor[1] = toGLColor(ui->m_display->m_pickColor[1]);
 
 	if (view.m_defaultFGColorOption == 0)
 	{

@@ -3250,9 +3250,6 @@ void GLSelectionItem::RenderSelectedParts(GLRenderEngine& re, GLContext& rc, GLO
 
 GLHighlighterItem::GLHighlighterItem(CGLModelScene* scene) : GLModelSceneItem(scene)
 {
-	m_activeColor = GLColor(100, 255, 255);
-	m_pickColor[0] = GLColor(0, 200, 200);
-	m_pickColor[1] = GLColor(200, 0, 200);
 }
 
 void GLHighlighterItem::render(GLRenderEngine& re, GLContext& rc)
@@ -3261,11 +3258,15 @@ void GLHighlighterItem::render(GLRenderEngine& re, GLContext& rc)
 	GItem* activeItem = GLHighlighter::GetActiveItem();
 	if (items.empty() && (activeItem == nullptr)) return;
 
+	GLViewSettings& vs = *rc.m_settings;
+
 	for (auto& item : items)
 	{
 		FSObject* it = item.item;
 
-		GLColor c = m_pickColor[item.color];
+		int n = item.color;
+		if ((n < 0) || (n >= 2)) n = 1;
+		GLColor c = vs.m_pickColor[n];
 
 		GEdge* edge = dynamic_cast<GEdge*>(it);
 		if (edge) drawEdge(re, edge, c);
@@ -3288,7 +3289,7 @@ void GLHighlighterItem::render(GLRenderEngine& re, GLContext& rc)
 
 	if (activeItem)
 	{
-		GLColor c = m_activeColor;
+		GLColor c = vs.m_activeColor;
 		GEdge* edge = dynamic_cast<GEdge*>(activeItem);
 		if (edge) drawEdge(re, edge, c);
 

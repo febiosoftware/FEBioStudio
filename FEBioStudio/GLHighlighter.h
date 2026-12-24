@@ -87,12 +87,6 @@ public:
 	// see if tracking is true or not.
 	static bool IsTracking();
 
-	// set the color for active item
-	static void SetActiveColor(GLColor c);
-
-	// set the color for the picked items
-	static void SetPickColor(GLColor c, int colorMode = 0);
-
 	static BoundingBox GetBoundingBox();
 
 	static std::vector<Item> GetItems();

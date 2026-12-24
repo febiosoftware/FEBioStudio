@@ -206,6 +206,10 @@ struct GLViewSettings
 	float	m_fconn;	//!< max connectivity angle (for selecting faces)
 	bool	m_selectAndHide;
 
+	// high-lighting
+	GLColor			m_activeColor;		// color of active item
+	GLColor			m_pickColor[2];		// color of picked items
+
 	// UI
 	int		m_apply;	//!< emulate apply via middle mouse button
 	bool	showContextMenu;
