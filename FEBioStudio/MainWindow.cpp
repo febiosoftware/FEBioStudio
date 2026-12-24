@@ -1919,9 +1919,9 @@ void CMainWindow::writeSettings()
 		settings.setValue("geometry", saveGeometry());
 		settings.setValue("state", saveState());
 
-		QRect rt;
-		rt = CCurveEditor::preferredSize(); if (rt.isValid()) settings.setValue("curveEditorSize", rt);
-		rt = CGraphWindow::preferredSize(); if (rt.isValid()) settings.setValue("graphWindowSize", rt);
+		QSize sz;
+		sz = CCurveEditor::preferredSize(); if (sz.isValid()) settings.setValue("curveEditorSize", QRect(QPoint(0,0), sz));
+		sz = CGraphWindow::preferredSize(); if (sz.isValid()) settings.setValue("graphWindowSize", QRect(QPoint(0,0), sz));
 	}
 	settings.endGroup();
 
@@ -2079,11 +2079,10 @@ void CMainWindow::readSettings()
 		restoreState(settings.value("state").toByteArray());
 
 		QRect rt;
-		QRect defaultRect(geometry().center().x() - 400, geometry().center().y() - 300, 800, 600);
-		rt = settings.value("curveEditorSize", defaultRect).toRect();
-		if (rt.isValid()) CCurveEditor::setPreferredSize(rt);
-		rt = settings.value("graphWindowSize", defaultRect).toRect();
-		if (rt.isValid()) CGraphWindow::setPreferredSize(rt);
+		rt = settings.value("curveEditorSize").toRect();
+		if (rt.isValid()) CCurveEditor::setPreferredSize(rt.size());
+		rt = settings.value("graphWindowSize").toRect();
+		if (rt.isValid()) CGraphWindow::setPreferredSize(rt.size());
 	}
 	settings.endGroup();
 

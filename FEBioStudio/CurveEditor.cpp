@@ -47,40 +47,14 @@ SOFTWARE.*/
 #include <FEMLib/FEMKernel.h>
 #include <FEBioLink/FEBioClass.h>
 
-
-//=============================================================================
-QRect CCurveEditor::m_preferredSize;
-
-CCurveEditor::CCurveEditor(CMainWindow* wnd) : m_wnd(wnd), QMainWindow(wnd), ui(new Ui::CCurveEdior)
+CCurveEditor::CCurveEditor(CMainWindow* wnd) : m_wnd(wnd), PreferredSizeWindow<CCurveEditor>(wnd), ui(new Ui::CCurveEdior)
 {
 	m_fem = nullptr;
 	m_plc = nullptr;
 	m_currentItem = 0;
 	m_nflt = FLT_ALL;
 	ui->setupUi(this);
-	resize(600, 400);
-
 	setWindowTitle("Curve Editor");
-
-	if (m_preferredSize.isValid())
-	{
-		setGeometry(m_preferredSize);
-	}
-}
-
-QRect CCurveEditor::preferredSize()
-{
-	return m_preferredSize;
-}
-
-void CCurveEditor::setPreferredSize(const QRect& rt)
-{
-	m_preferredSize = rt;
-}
-
-void CCurveEditor::closeEvent(QCloseEvent* ev)
-{
-	m_preferredSize = geometry();
 }
 
 void CCurveEditor::Update()

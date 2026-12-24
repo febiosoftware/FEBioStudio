@@ -29,6 +29,7 @@ SOFTWARE.*/
 #include <CUILib/PlotWidget.h>
 #include "Document.h"
 #include <FSCore/LoadCurve.h>
+#include "PreferredSizeWindow.h"
 
 class CMainWindow;
 class CGraphWidget;
@@ -230,7 +231,7 @@ public:
 };
 
 //=================================================================================================
-class CGraphWindow : public QMainWindow, public CDocObserver
+class CGraphWindow : public PreferredSizeWindow<CGraphWindow>, public CDocObserver
 {
 	Q_OBJECT
 
@@ -263,13 +264,8 @@ public:
 	virtual void Update(bool breset = true, bool bfit = false) = 0;
 
 	void closeEvent(QCloseEvent* closeEvent) override;
-    void resizeEvent(QResizeEvent* resizeEvent) override;
-    void moveEvent(QMoveEvent* moveEvent) override;
 
 	void EnablePasteButton(bool b);
-
-	static QRect preferredSize();
-	static void setPreferredSize(const QRect& rt);
 
 	// get the plot widget
 	CPlotWidget* GetPlotWidget();
@@ -388,8 +384,6 @@ private:
 
 	int		m_nTrackTime;
 	int		m_nUserMin, m_nUserMax, m_nUserStep;	//!< manual time step range
-
-	static QRect	m_preferredSize;
 };
 
 //=================================================================================================
