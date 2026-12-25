@@ -2063,9 +2063,9 @@ void CMainWindow::writeSettings()
 		settings.setValue("geometry", saveGeometry());
 		settings.setValue("state", saveState());
 
-		QRect rt;
-		rt = CCurveEditor::preferredSize(); if (rt.isValid()) settings.setValue("curveEditorSize", rt);
-		rt = CGraphWindow::preferredSize(); if (rt.isValid()) settings.setValue("graphWindowSize", rt);
+		QSize sz;
+		sz = CCurveEditor::preferredSize(); if (sz.isValid()) settings.setValue("curveEditorSize", QRect(QPoint(0,0), sz));
+		sz = CGraphWindow::preferredSize(); if (sz.isValid()) settings.setValue("graphWindowSize", QRect(QPoint(0,0), sz));
 	}
 	settings.endGroup();
 
@@ -2088,6 +2088,9 @@ void CMainWindow::writeSettings()
 		settings.setValue("defaultFGColor", (int)vs.m_defaultFGColor.to_uint());
 		settings.setValue("tagFontSize", vs.m_tagFontSize);
 		settings.setValue("defaultWidgetFont", GLWidget::get_default_font());
+		settings.setValue("activeColor", vs.m_activeColor.to_uint());
+		settings.setValue("pickColor1", vs.m_pickColor[0].to_uint());
+		settings.setValue("pickColor2", vs.m_pickColor[1].to_uint());
 
 		// FEBio
 		settings.setValue("loadFEBioConfigFile", ui->m_settings.loadFEBioConfigFile);
@@ -2223,11 +2226,10 @@ void CMainWindow::readSettings()
 		restoreState(settings.value("state").toByteArray());
 
 		QRect rt;
-		QRect defaultRect(geometry().center().x() - 400, geometry().center().y() - 300, 800, 600);
-		rt = settings.value("curveEditorSize", defaultRect).toRect();
-		if (rt.isValid()) CCurveEditor::setPreferredSize(rt);
-		rt = settings.value("graphWindowSize", defaultRect).toRect();
-		if (rt.isValid()) CGraphWindow::setPreferredSize(rt);
+		rt = settings.value("curveEditorSize").toRect();
+		if (rt.isValid()) CCurveEditor::setPreferredSize(rt.size());
+		rt = settings.value("graphWindowSize").toRect();
+		if (rt.isValid()) CGraphWindow::setPreferredSize(rt.size());
 	}
 	settings.endGroup();
 
@@ -2253,6 +2255,9 @@ void CMainWindow::readSettings()
 		vs.m_tagFontSize = settings.value("tagFontSize", vs.m_tagFontSize).toInt();
 		QFont font = settings.value("defaultWidgetFont", GLWidget::get_default_font()).value<QFont>();
 		GLWidget::set_default_font(font);
+		vs.m_activeColor = GLColor(settings.value("activeColor", vs.m_activeColor.to_uint()).toUInt());
+		vs.m_pickColor[0] = GLColor(settings.value("pickColor1", vs.m_pickColor[0].to_uint()).toUInt());
+		vs.m_pickColor[1] = GLColor(settings.value("pickColor2", vs.m_pickColor[1].to_uint()).toUInt());
 
 		// FEBio
 		ui->m_settings.loadFEBioConfigFile = settings.value("loadFEBioConfigFile", true).toBool();

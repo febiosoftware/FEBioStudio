@@ -96,6 +96,8 @@ public:
 
 	virtual void Update();
 
+	virtual void Activate() {}
+
 	GLSceneStats GetStats() const { return stats; }
 
 	// Render the 3D scene

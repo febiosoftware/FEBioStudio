@@ -189,7 +189,7 @@ bool RayIntersectFace(const Ray& ray, int faceType, vec3d* rn, Intersection& q)
 }
 
 //-----------------------------------------------------------------------------
-bool FindFaceIntersection(const Ray& ray, const FSMeshBase& mesh, Intersection& q)
+bool FindFaceIntersection(const Ray& ray, const FSMeshBase& mesh, Intersection& q, std::function<bool(const vec3d&)> pred)
 {
 	vec3d rn[10];
 
@@ -213,7 +213,7 @@ bool FindFaceIntersection(const Ray& ray, const FSMeshBase& mesh, Intersection& 
 				// signed distance
 				float distance = ray.direction*(tmp.point - ray.origin);
 
-				if ((distance > 0.f) && (distance < gmin))
+				if ((distance > 0.f) && (distance < gmin) && (!pred || pred(tmp.point)))
 				{
 					gmin = distance;
 					rmin = q.point;
@@ -275,7 +275,7 @@ bool FindFaceIntersection(const Ray& ray, const GLMesh& mesh, Intersection& q)
 }
 
 //-----------------------------------------------------------------------------
-bool FindElementIntersection(const Ray& ray, const FSMesh& mesh, Intersection& q, bool selectionState)
+bool FindElementIntersection(const Ray& ray, const FSMesh& mesh, Intersection& q, bool selectionState, std::function<bool(const vec3d&)> pred)
 {
 	vec3d rn[10];
 
@@ -335,7 +335,7 @@ bool FindElementIntersection(const Ray& ray, const FSMesh& mesh, Intersection& q
 					// signed distance
 					float distance = ray.direction*(tmp.point - ray.origin);
 
-					if ((distance > 0.f) && (distance < gmin))
+					if ((distance > 0.f) && (distance < gmin) && (!pred || pred(tmp.point)))
 					{
 						gmin = distance;
 						rmin = q.point;
@@ -374,7 +374,7 @@ bool FindElementIntersection(const Ray& ray, const FSMesh& mesh, Intersection& q
 					bfound = IntersectTriangle(ray, tri, tmp);
 				}
 
-				if (bfound)
+				if (bfound && (!pred || pred(tmp.point)))
 				{
 					// signed distance
 					float distance = ray.direction*(tmp.point - ray.origin);

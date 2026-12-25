@@ -265,10 +265,6 @@ private:
 
 	void drawFENodeSet(GLRenderEngine& re, FSNodeSet* nodeSet, GLColor c);
 	void drawFESurface(GLRenderEngine& re, FSSurface* surf, GLColor c);
-
-private:
-	GLColor			m_activeColor;		// color of active item
-	GLColor			m_pickColor[2];		// color of picked items
 };
 
 class GLGridItem : public GLModelSceneItem
@@ -302,6 +298,8 @@ public:
 	OBJECT_COLOR_MODE ObjectColorMode() const;
 
 	void Update() override;
+
+	void Activate() override;
 
 	GLMesh& GetSelectionMesh() { return m_selectionMesh; }
 
@@ -362,4 +360,6 @@ private:
 	OBJECT_COLOR_MODE	m_objectColor;
 
 	bool m_buildScene;
+
+	bool m_resetPlaneCuts = true;
 };

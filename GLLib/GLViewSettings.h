@@ -84,6 +84,50 @@ enum Planecut_Mode
 //! view settings
 struct GLViewSettings
 {
+	enum {MAX_PLANE_CUTS = 6};
+
+	struct PlaneCut
+	{
+		double plane[4] = { 0.f, 0.f, 0.f, 0.f };
+
+		bool isVisible(const vec3d& p) const
+		{
+			vec3d N(plane[0], plane[1], plane[2]);
+			double lam = N * p + plane[3];
+			return (lam >= 0);
+		}
+	};
+
+	struct ClipRegion
+	{
+		unsigned int mask = 0;
+		PlaneCut planeCut[MAX_PLANE_CUTS];
+		
+		void clear()
+		{
+			mask = 0;
+		}
+
+		void setActive(int i, bool b)
+		{
+			if (b) mask |= (1 << i);
+			else mask &= ~(1 << i);
+		}
+
+		bool isActive(int i) const
+		{
+			return (mask & (1 << i));
+		}
+
+		bool isVisible(const vec3d& p) const
+		{
+			if (mask == 0) return true;
+			for (int i = 0; i < MAX_PLANE_CUTS; ++i)
+				if (isActive(i) && !planeCut[i].isVisible(p)) return false;
+			return true;
+		}
+	};
+
 	// background
 	GLColor	m_col1, m_col2;		//!< background colors
 	GLColor	m_fgcol;			//!< foreground color
@@ -121,9 +165,8 @@ struct GLViewSettings
 	int m_explode_direction;
 	double m_explode_strength;
 
-	bool		m_showPlaneCut = false;
 	int			m_planeCutMode = 0;
-	double		m_planeCut[4] = { 0 };
+	ClipRegion	m_clipRegion;
 
 	View_Mode	m_nview = VIEW_USER;
 
@@ -162,6 +205,10 @@ struct GLViewSettings
 	bool	m_bselpath;	//!< select by shortest path
 	float	m_fconn;	//!< max connectivity angle (for selecting faces)
 	bool	m_selectAndHide;
+
+	// high-lighting
+	GLColor			m_activeColor;		// color of active item
+	GLColor			m_pickColor[2];		// color of picked items
 
 	// UI
 	int		m_apply;	//!< emulate apply via middle mouse button

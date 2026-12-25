@@ -128,7 +128,15 @@ void CDlgPlaneCut::showEvent(QShowEvent* ev)
 {
 	assert(ui->m_ops);
 	if (ui->m_ops) {
-		ui->m_ops->m_showPlaneCut = true;
+		ui->m_ops->m_clipRegion.setActive(0, true);
+		ui->m_ops->m_clipRegion.planeCut[0].plane[0] = 1.0;
+		ui->m_ops->m_clipRegion.planeCut[0].plane[1] = 0.0;
+		ui->m_ops->m_clipRegion.planeCut[0].plane[2] = 0.0;
+		ui->m_ops->m_clipRegion.planeCut[0].plane[3] = 0.0;
+		for (int i = 1; i < GLViewSettings::MAX_PLANE_CUTS; ++i)
+		{
+			ui->m_ops->m_clipRegion.setActive(i, false);
+		}
 		onDataChanged();
 	}
 }
@@ -137,7 +145,7 @@ void CDlgPlaneCut::closeEvent(QCloseEvent* ev)
 {
 	assert(ui->m_ops);
 	if (ui->m_ops) {
-		ui->m_ops->m_showPlaneCut = false;
+		ui->m_ops->m_clipRegion.setActive(0, false);
 		onDataChanged();
 	}
 }
@@ -146,7 +154,7 @@ void CDlgPlaneCut::reject()
 {
 	assert(ui->m_ops);
 	if (ui->m_ops) {
-		ui->m_ops->m_showPlaneCut = false;
+		ui->m_ops->m_clipRegion.setActive(0, false);
 		onDataChanged();
 	}
 	QDialog::reject();
@@ -220,10 +228,10 @@ void CDlgPlaneCut::setPlaneCoordinates(double d[4])
 
 	double d3 = d0 + 0.5 * (d[3] + 1) * (d1 - d0);
 
-	vs.m_planeCut[0] = n.x;
-	vs.m_planeCut[1] = n.y;
-	vs.m_planeCut[2] = n.z;
-	vs.m_planeCut[3] = -d3;
+	vs.m_clipRegion.planeCut[0].plane[0] = n.x;
+	vs.m_clipRegion.planeCut[0].plane[1] = n.y;
+	vs.m_clipRegion.planeCut[0].plane[2] = n.z;
+	vs.m_clipRegion.planeCut[0].plane[3] = -d3;
 }
 
 void CDlgPlaneCut::setOrientation(double x, double y, double z)

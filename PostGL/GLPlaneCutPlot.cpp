@@ -264,7 +264,7 @@ void CGLPlaneCutPlot::Render(GLRenderEngine& re, GLContext& rc)
 	re.disableClipPlane(m_nclip);
 
 	// render the slice
-	if (rc.m_settings.m_nrender != RENDER_WIREFRAME)
+	if (rc.m_settings->m_nrender != RENDER_WIREFRAME)
 		RenderSlice(re);
 
 	// render the mesh
@@ -274,7 +274,7 @@ void CGLPlaneCutPlot::Render(GLRenderEngine& re, GLContext& rc)
 		RenderOutline(re);
 	}
 
-	if (rc.m_settings.m_bfeat)
+	if (rc.m_settings->m_bfeat)
 	{
 		RenderOutline(re);
 	}

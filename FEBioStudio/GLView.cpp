@@ -1638,7 +1638,7 @@ void CGLView::RenderScene(GLRenderEngine& re)
 
 	GLContext& rc = m_rc;
 	rc.m_cam = &cam;
-	rc.m_settings = view;
+	rc.m_settings = &view;
 
 	// TODO: move to scene's render function?
 	scene->PositionCameraInScene(re);

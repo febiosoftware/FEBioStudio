@@ -159,6 +159,11 @@ BoundingBox CGLModelScene::GetBoundingBox()
 	return box;
 }
 
+void CGLModelScene::Activate()
+{
+	m_resetPlaneCuts = true;
+}
+
 void CGLModelScene::Render(GLRenderEngine& engine, GLContext& rc)
 {
 	if ((m_doc == nullptr) || (m_doc->IsValid() == false)) return;
@@ -166,9 +171,13 @@ void CGLModelScene::Render(GLRenderEngine& engine, GLContext& rc)
 	if (ps == nullptr) return;
 	GModel& model = ps->GetModel();
 
+	GLViewSettings& view = *rc.m_settings;
 
-
-	GLViewSettings& view = rc.m_settings;
+	if (m_resetPlaneCuts)
+	{
+		view.m_clipRegion.clear();
+		m_resetPlaneCuts = false;
+	}
 
 	GLColor c1, c2;
 	GLRenderEngine::GradientType orient = GLRenderEngine::HORIZONTAL;
@@ -228,8 +237,8 @@ void CGLModelScene::Render(GLRenderEngine& engine, GLContext& rc)
 	UpdateRenderTransforms(rc);
 
 	// set global setting
-	engine.setPointSize(rc.m_settings.m_node_size);
-	engine.setLineWidth(rc.m_settings.m_line_size);
+	engine.setPointSize(rc.m_settings->m_node_size);
+	engine.setLineWidth(rc.m_settings->m_line_size);
 
 	if (view.m_use_environment_map) ActivateEnvironmentMap(engine);
 
@@ -258,7 +267,7 @@ void CGLModelScene::BuildScene(GLContext& rc)
 
 	if ((m_doc == nullptr) || !m_doc->IsValid()) return;
 
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 	// add plane cut item
 	GLPlaneCutItem* planeCut = new GLPlaneCutItem(this);
 	addItem(planeCut);
@@ -313,7 +322,7 @@ void CGLModelScene::UpdateRenderTransforms(GLContext& rc)
 	FSModel* ps = m_doc->GetFSModel();
 	if (ps == nullptr) return;
 	GModel& model = ps->GetModel();
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 	if (view.m_explode && (model.Objects() > 1))
 	{
 		vector<pair<GLObjectItem*, double>> obj;
@@ -668,7 +677,7 @@ void CGLModelScene::UpdateTags(GLContext& rc)
 
 void CGLModelScene::UpdateSelectionTags(GLContext& rc)
 {
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 
 	GObject* po = m_doc->GetActiveObject();
 	if (po == nullptr) return;
@@ -858,7 +867,7 @@ void CGLModelScene::UpdateRigidLabels(GLContext& rc)
 	FSModel* fem = m_doc->GetFSModel();
 	if (fem == nullptr) return;
 
-	if (rc.m_settings.m_showRigidLabels == false) return;
+	if (rc.m_settings->m_showRigidLabels == false) return;
 
 	for (int i = 0; i < fem->Materials(); ++i)
 	{
@@ -1068,7 +1077,7 @@ GLPlaneCutItem::GLPlaneCutItem(CGLModelScene* scene) : GLModelSceneItem(scene)
 
 void GLPlaneCutItem::render(GLRenderEngine& re, GLContext& rc)
 {
-	if (rc.m_settings.m_showPlaneCut)
+	if (rc.m_settings->m_clipRegion.isActive(0))
 	{
 		BoundingBox box = m_scene->GetBoundingBox();
 		glx::renderBox(re, box, GLColor(200, 0, 200), false);
@@ -1081,19 +1090,19 @@ void GLPlaneCutItem::render(GLRenderEngine& re, GLContext& rc)
 
 		RenderBoxCut(re, box);
 
-		m_planeCut.RenderMesh(rc.m_settings.m_bmesh);
-		m_planeCut.SetMeshColor(rc.m_settings.m_meshColor);
+		m_planeCut.RenderMesh(rc.m_settings->m_bmesh);
+		m_planeCut.SetMeshColor(rc.m_settings->m_meshColor);
 		m_planeCut.Render(re);
 
 		// then turn on the clipping plane before rendering the other geometry
-		re.setClipPlane(0, rc.m_settings.m_planeCut);
+		re.setClipPlane(0, rc.m_settings->m_clipRegion.planeCut[0].plane);
 		re.enableClipPlane(0);
 	}
 
 	// render the children
 	GLSceneItem::render(re, rc);
 
-	if (rc.m_settings.m_showPlaneCut)
+	if (rc.m_settings->m_clipRegion.isActive(0))
 	{
 		// turn off clipping plane
 		re.disableClipPlane(0);
@@ -1107,7 +1116,7 @@ void GLPlaneCutItem::UpdatePlaneCut(GLContext& rc, bool reset)
 	GModel& mdl = *m_scene->GetGModel();
 	if (mdl.Objects() == 0) return;
 
-	double* d = rc.m_settings.m_planeCut;
+	double* d = rc.m_settings->m_clipRegion.planeCut[0].plane;
 	m_planeCut.SetPlaneCoordinates(d[0], d[1], d[2], d[3]);
 
 	if (m_scene)
@@ -1116,7 +1125,7 @@ void GLPlaneCutItem::UpdatePlaneCut(GLContext& rc, bool reset)
 		m_planeCut.SetColorMap(ColorMapManager::GetColorMap(nmap));
 	}
 
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 	m_planeCut.Create(*m_scene, vs.m_bcontour, vs.m_planeCutMode);
 }
 
@@ -1195,7 +1204,7 @@ void GLObjectItem::RenderGObject(GLRenderEngine& re, GLContext& rc)
 	}
 
 	// render mesh outline in wireframe mode
-	if ((rc.m_settings.m_nrender == RENDER_WIREFRAME) && (rc.m_settings.m_bmesh == false))
+	if ((rc.m_settings->m_nrender == RENDER_WIREFRAME) && (rc.m_settings->m_bmesh == false))
 	{
 		GLMesh* renderMesh = m_po->GetRenderMesh();
 		if (renderMesh)
@@ -1675,7 +1684,7 @@ void GLObjectSurfaceItem::BuildSurfaceFEMesh(bool useContourMap)
 void GLObjectSurfaceItem::render(GLRenderEngine& re, GLContext& rc)
 {
 	if (m_po == nullptr) return;
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 
 	int itemMode = m_scene->GetItemMode();
 	int selectMode = m_scene->GetSelectionMode();
@@ -1703,7 +1712,7 @@ void GLObjectSurfaceItem::render(GLRenderEngine& re, GLContext& rc)
 				if (gm) RenderFEMeshSurface(re, rc);
 				else RenderGeomSurface(re, rc);
 			}
-			else if (view.m_showPlaneCut && (view.m_planeCutMode == Planecut_Mode::HIDE_ELEMENTS))
+			else if (view.m_clipRegion.isActive(0) && (view.m_planeCutMode == Planecut_Mode::HIDE_ELEMENTS))
 			{
 				GLMesh* gm = po->GetFERenderMesh();
 				if (gm) RenderFEMeshSurface(re, rc);
@@ -1809,19 +1818,19 @@ void GLObjectSurfaceItem::RenderGeomSurface(GLRenderEngine& re, GLContext& rc)
 
 	if (m_surfMesh == nullptr) return;
 
-	if (rc.m_settings.m_nrender == RENDER_WIREFRAME) return;
+	if (rc.m_settings->m_nrender == RENDER_WIREFRAME) return;
 
 	bool useStipple = false;
-	if (rc.m_settings.m_transparencyMode != 0)
+	if (rc.m_settings->m_transparencyMode != 0)
 	{
-		switch (rc.m_settings.m_transparencyMode)
+		switch (rc.m_settings->m_transparencyMode)
 		{
 		case 1: if (m_po->IsSelected()) useStipple = true; break;
 		case 2: if (!m_po->IsSelected()) useStipple = true; break;
 		}
 	}
 
-	bool frontOnly = rc.m_settings.m_identifyBackfacing;
+	bool frontOnly = rc.m_settings->m_identifyBackfacing;
 
 	GLMesh& rm = *m_surfMesh;
 	for (int i = 0; i < rm.SurfacePartitions(); ++i)
@@ -1868,7 +1877,7 @@ void GLObjectSurfaceItem::RenderFEMeshSurface(GLRenderEngine& re, GLContext& rc)
 	if (m_surfFEMesh == nullptr)
 	{
 		bool useContour = false;
-		if (rc.m_settings.m_bcontour && (m_po == m_scene->GetActiveObject()))
+		if (rc.m_settings->m_bcontour && (m_po == m_scene->GetActiveObject()))
 		{
 			m_scene->ColorizeMesh(m_po);
 			useContour = true;
@@ -1877,19 +1886,19 @@ void GLObjectSurfaceItem::RenderFEMeshSurface(GLRenderEngine& re, GLContext& rc)
 	}
 	if (m_surfFEMesh == nullptr) return;
 
-	if (rc.m_settings.m_nrender == RENDER_WIREFRAME) return;
+	if (rc.m_settings->m_nrender == RENDER_WIREFRAME) return;
 
 	bool useStipple = false;
-	if (rc.m_settings.m_transparencyMode != 0)
+	if (rc.m_settings->m_transparencyMode != 0)
 	{
-		switch (rc.m_settings.m_transparencyMode)
+		switch (rc.m_settings->m_transparencyMode)
 		{
 		case 1: if (m_po->IsSelected()) useStipple = true; break;
 		case 2: if (!m_po->IsSelected()) useStipple = true; break;
 		}
 	}
 
-	bool frontOnly = rc.m_settings.m_identifyBackfacing;
+	bool frontOnly = rc.m_settings->m_identifyBackfacing;
 
 	GLMesh& rm = *m_surfFEMesh;
 	for (int i = 0; i < rm.SurfacePartitions(); ++i)
@@ -1924,7 +1933,7 @@ void GLObjectSurfaceItem::RenderSurfaceMeshFaces(GLRenderEngine& re, GLContext& 
 	assert(surfaceMesh);
 	if (surfaceMesh == nullptr) return;
 
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 
 	Mesh_Data& data = surfaceMesh->GetMeshData();
 	bool showContour = (view.m_bcontour && data.IsValid());
@@ -2080,7 +2089,7 @@ void GLObjectSurfaceItem::renderTaggedGMeshNodes(GLRenderEngine& re, const GLMes
 
 void GLObjectSurfaceItem::RenderSurfaceMeshNodes(GLRenderEngine& re, GLContext& rc)
 {
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 	quatd q = GetCamera().GetOrientation();
 
 	// set the point size
@@ -2164,11 +2173,11 @@ void GLObjectSurfaceItem::RenderSurfaceMeshEdges(GLRenderEngine& re)
 void GLMeshLinesItem::render(GLRenderEngine& re, GLContext& rc)
 {
 	if (m_po == nullptr) return;
-	if (rc.m_settings.m_bmesh == false) return;
+	if (rc.m_settings->m_bmesh == false) return;
 
 	int nitem = m_scene->GetItemMode();
 
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 	re.setMaterial(GLMaterial::CONSTANT, vs.m_meshColor);
 
 	FSMesh* pm = m_po->GetFEMesh();
@@ -2224,15 +2233,15 @@ void GLFeatureEdgesItem::BuildRenderMesh()
 
 void GLFeatureEdgesItem::render(GLRenderEngine& re, GLContext& rc)
 {
-	if (rc.m_settings.m_bfeat || 
-		(rc.m_settings.m_nrender == RENDER_WIREFRAME) || 
+	if (rc.m_settings->m_bfeat || 
+		(rc.m_settings->m_nrender == RENDER_WIREFRAME) || 
 		(m_scene->GetSelectionMode() == SELECT_EDGE))
 	{
 		if (NeedsUpdate()) BuildRenderMesh();
 
 		if (m_mesh != nullptr)
 		{
-			if (rc.m_settings.m_bfeat)
+			if (rc.m_settings->m_bfeat)
 				re.setMaterial(GLMaterial::CONSTANT, GLColor::Black());
 			else
 				re.setMaterial(GLMaterial::CONSTANT, GLColor::Blue());
@@ -2268,7 +2277,7 @@ void GLObjectNormalsItem::render(GLRenderEngine& re, GLContext& rc)
 	if (m_po == nullptr) return;
 	if (!m_po->IsVisible() || !m_po->IsValid()) return;
 
-	if (!rc.m_settings.m_bnorm)
+	if (!rc.m_settings->m_bnorm)
 	{
 		if (m_normalMesh)
 		{
@@ -2280,7 +2289,7 @@ void GLObjectNormalsItem::render(GLRenderEngine& re, GLContext& rc)
 
 	if (m_normalMesh == nullptr)
 	{
-		double scale = rc.m_settings.m_scaleNormals;
+		double scale = rc.m_settings->m_scaleNormals;
 
 		FSMeshBase* pm = m_po->GetEditableMesh();
 		if (pm == 0) return;
@@ -2452,7 +2461,7 @@ GLDiscreteItem::GLDiscreteItem(CGLModelScene* scene) : GLModelSceneItem(scene)
 
 void GLDiscreteItem::render(GLRenderEngine& re, GLContext& rc)
 {
-	if (rc.m_settings.m_showDiscrete == false) return;
+	if (rc.m_settings->m_showDiscrete == false) return;
 
 	if (m_lines.empty()) return;
 
@@ -2523,7 +2532,7 @@ void GLSelectionBox::render(GLRenderEngine& re, GLContext& rc)
 
 void GLPhysicsItem::render(GLRenderEngine& re, GLContext& rc)
 {
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 
 	const GLCamera& cam = GetCamera();
 	double scale = 0.05 * (double)cam.GetTargetDistance();
@@ -2874,7 +2883,7 @@ void GLPhysicsItem::BuildAxesMesh(GLContext& rc)
 
 	FEElementRef rel;
 
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 	BoundingBox box = model.GetBoundingBox();
 	double h = 0.05 * box.GetMaxExtent() * view.m_fiber_scale;
 
@@ -2944,7 +2953,7 @@ void GLPhysicsItem::BuildAxesMesh(GLContext& rc)
 
 void GLFiberVizItem::render(GLRenderEngine& re, GLContext& rc)
 {
-	GLViewSettings& vs = rc.m_settings;
+	GLViewSettings& vs = *rc.m_settings;
 	if (vs.m_bfiber == false)
 	{
 		if (m_fiberViz)
@@ -2969,7 +2978,7 @@ void GLFiberVizItem::render(GLRenderEngine& re, GLContext& rc)
 		BoundingBox box = model.GetBoundingBox();
 		double h = 0.05 * box.GetMaxExtent();
 
-		GLViewSettings& vs = rc.m_settings;
+		GLViewSettings& vs = *rc.m_settings;
 
 		m_fiberViz->SetScaleFactor(h * vs.m_fiber_scale);
 		m_fiberViz->SetLineWidth(h * vs.m_fiber_width * 0.1);
@@ -2994,7 +3003,7 @@ void GLFiberVizItem::BuildFiberViz(GLContext& rc)
 
 	FEElementRef rel;
 
-	GLViewSettings& view = rc.m_settings;
+	GLViewSettings& view = *rc.m_settings;
 	m_fiberViz->m_colorOption = view.m_fibColor;
 
 	GMaterial* pgm = nullptr;
@@ -3241,9 +3250,6 @@ void GLSelectionItem::RenderSelectedParts(GLRenderEngine& re, GLContext& rc, GLO
 
 GLHighlighterItem::GLHighlighterItem(CGLModelScene* scene) : GLModelSceneItem(scene)
 {
-	m_activeColor = GLColor(100, 255, 255);
-	m_pickColor[0] = GLColor(0, 200, 200);
-	m_pickColor[1] = GLColor(200, 0, 200);
 }
 
 void GLHighlighterItem::render(GLRenderEngine& re, GLContext& rc)
@@ -3252,11 +3258,15 @@ void GLHighlighterItem::render(GLRenderEngine& re, GLContext& rc)
 	GItem* activeItem = GLHighlighter::GetActiveItem();
 	if (items.empty() && (activeItem == nullptr)) return;
 
+	GLViewSettings& vs = *rc.m_settings;
+
 	for (auto& item : items)
 	{
 		FSObject* it = item.item;
 
-		GLColor c = m_pickColor[item.color];
+		int n = item.color;
+		if ((n < 0) || (n >= 2)) n = 1;
+		GLColor c = vs.m_pickColor[n];
 
 		GEdge* edge = dynamic_cast<GEdge*>(it);
 		if (edge) drawEdge(re, edge, c);
@@ -3279,7 +3289,7 @@ void GLHighlighterItem::render(GLRenderEngine& re, GLContext& rc)
 
 	if (activeItem)
 	{
-		GLColor c = m_activeColor;
+		GLColor c = vs.m_activeColor;
 		GEdge* edge = dynamic_cast<GEdge*>(activeItem);
 		if (edge) drawEdge(re, edge, c);
 
@@ -3490,7 +3500,7 @@ void GLHighlighterItem::drawFESurface(GLRenderEngine& re, FSSurface* surf, GLCol
 
 void GLGridItem::render(GLRenderEngine& re, GLContext& rc)
 {
-	if (rc.m_settings.m_bgrid)
+	if (rc.m_settings->m_bgrid)
 	{
 		GLGrid& grid = m_scene->GetGrid();
 		grid.Render(re, m_scene->GetCamera());

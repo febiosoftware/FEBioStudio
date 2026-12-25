@@ -268,7 +268,6 @@ namespace febio {
 		fecore.SetActiveModule("thermo-fluid");
 		addDefaultCreateHandler<FENewtonStrategy>([](FENewtonStrategy* pc) { pc->m_maxups = 50; });
 		addDefaultCreateHandler<FETimeStepController>([](FETimeStepController* pc) { pc->m_iteopt = 50; });
-		addDefaultCreateHandler<FEThermoFluidAnalysis>([](FEThermoFluidAnalysis* pc) { pc->m_nanalysis = FEThermoFluidAnalysis::DYNAMIC; });
 		addDefaultCreateHandler<FENewtonSolver>([](FENewtonSolver* pc) {
 			pc->m_maxref = 5;
 			pc->m_Rmax = 1.0e+20;

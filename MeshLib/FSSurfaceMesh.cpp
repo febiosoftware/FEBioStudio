@@ -31,6 +31,7 @@ SOFTWARE.*/
 #include "FSFaceEdgeList.h"
 #include "FSNodeEdgeList.h"
 #include "FSNodeFaceList.h"
+#include <MeshTools/FESelection.h>
 using namespace std;
 
 FSSurfaceMesh::FSSurfaceMesh()
@@ -1932,4 +1933,75 @@ bool MeshTools::IsMeshClosed(FSSurfaceMesh& m)
 		}
 	}
 	return true;
+}
+
+FSSurfaceMesh* MeshTools::ExtractSelection(const FSSurfaceMesh* pm, FEFaceSelection* sel)
+{
+	if ((pm == nullptr) || (sel == nullptr)) return nullptr;
+	if ((pm->Nodes() == 0) || (pm->Faces() == 0)) return nullptr;
+	if (sel->Count() == 0) return nullptr;
+
+	int NN = pm->Nodes();
+	int NF = pm->Faces();
+	std::vector<int> nodeMap(NN, -1);
+	std::vector<int> faceMap(NF, -1);
+	int nsel = sel->Count();
+	for (int i=0; i<nsel; ++i)
+	{
+		int n = sel->FaceIndex(i);
+		faceMap[n] = i;
+		const FSFace& f = pm->Face(n);
+		int nn = f.Nodes();
+		for (int j = 0; j < nn; ++j)
+		{
+			int nj = f.n[j];
+			nodeMap[nj] = 1;
+		}
+	}
+	int nc = 0;
+	for (int i = 0; i < NN; ++i)
+	{
+		if (nodeMap[i] == 1) nodeMap[i] = nc++;
+	}
+	
+	FSSurfaceMesh* newMesh = new FSSurfaceMesh;
+	newMesh->Create(nc, 0, nsel);
+	nc = 0;
+	for (int i = 0; i < NN; ++i)
+	{
+		if (nodeMap[i] != -1)
+		{
+			newMesh->Node(nc).r = pm->Node(i).r;
+			++nc;
+		}
+	}
+	for (int i = 0; i < NF; ++i)
+	{
+		if (faceMap[i] != -1)
+		{
+			FSFace& f = newMesh->Face(faceMap[i]);
+			const FSFace& g = pm->Face(i);
+			switch (g.Type())
+			{
+			case FE_FACE_TRI3: f.SetType(FE_FACE_TRI3); break;
+			case FE_FACE_QUAD4: f.SetType(FE_FACE_QUAD4); break;
+			case FE_FACE_TRI6: f.SetType(FE_FACE_TRI6); break;
+			case FE_FACE_QUAD8: f.SetType(FE_FACE_QUAD8); break;
+			case FE_FACE_TRI7: f.SetType(FE_FACE_TRI7); break;
+			case FE_FACE_QUAD9: f.SetType(FE_FACE_QUAD9); break;
+			case FE_FACE_TRI10: f.SetType(FE_FACE_TRI10); break;
+			default:
+				assert(false);
+				delete newMesh;
+				return nullptr;
+			}
+
+			int nn = g.Nodes();
+			for (int j = 0; j < nn; ++j) f.n[j] = nodeMap[g.n[j]];
+			f.m_gid = g.m_gid;
+		}
+	}
+	newMesh->UpdateFacePartitions();
+	newMesh->BuildMesh();
+	return newMesh;
 }

@@ -120,4 +120,8 @@ void GLViewSettings::Defaults(int ntheme)
 	m_explode_strength = 0.5;
 
 	showContextMenu = true;
+
+	m_activeColor = GLColor(100, 255, 255);
+	m_pickColor[0] = GLColor(0, 200, 200);
+	m_pickColor[1] = GLColor(200, 0, 200);
 }

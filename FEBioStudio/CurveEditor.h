@@ -32,6 +32,7 @@ SOFTWARE.*/
 #include <FSCore/LoadCurve.h>
 #include <FSCore/ParamBlock.h>
 #include <memory>
+#include "PreferredSizeWindow.h"
 class CMainWindow;
 class LoadCurve;
 class FSModelComponent;
@@ -45,7 +46,7 @@ namespace Ui {
 	class CCurveEdior;
 }
 
-class CCurveEditor : public QMainWindow
+class CCurveEditor : public PreferredSizeWindow<CCurveEditor>
 {
 	Q_OBJECT
 
@@ -57,11 +58,6 @@ public:
 	void Update();
 
 	void SelectObject(FSObject* po);
-
-	void closeEvent(QCloseEvent* ev);
-
-	static QRect preferredSize();
-	static void setPreferredSize(const QRect& rt);
 
 private:
 	bool Filter(int n) { if ((m_nflt == FLT_ALL) || (m_nflt == n)) return true; return false; }
@@ -94,6 +90,4 @@ private:
 	int					m_nflt;
 	FSModel*			m_fem;
 	FSLoadController*	m_plc;
-
-	static QRect	m_preferredSize;
 };

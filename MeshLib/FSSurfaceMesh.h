@@ -141,7 +141,12 @@ private:
 // Create a TriMesh from a surface mesh
 void BuildTriMesh(TriMesh& dyna, FSSurfaceMesh* pm);
 
+class FEFaceSelection;
+
 namespace MeshTools {
 	// Is the mesh closed (i.e. do all faces have neighbors)
 	bool IsMeshClosed(FSSurfaceMesh& m);
+
+	// Extract a surface mesh from a face selection
+	FSSurfaceMesh* ExtractSelection(const FSSurfaceMesh* pm, FEFaceSelection* sel);
 }

@@ -1220,9 +1220,7 @@ public:
 	}
 };
 
-QRect CGraphWindow::m_preferredSize;
-
-CGraphWindow::CGraphWindow(CMainWindow* pwnd, CPostDocument* postDoc, int flags) : m_wnd(pwnd), QMainWindow(pwnd), ui(new Ui::CGraphWindow), CDocObserver(pwnd->GetDocument())
+CGraphWindow::CGraphWindow(CMainWindow* pwnd, CPostDocument* postDoc, int flags) : m_wnd(pwnd), PreferredSizeWindow<CGraphWindow>(pwnd), ui(new Ui::CGraphWindow), CDocObserver(pwnd->GetDocument())
 {
 	static int n = 0;
 	setWindowTitle(QString("Graph%1").arg(++n));
@@ -1259,51 +1257,16 @@ CGraphWindow::CGraphWindow(CMainWindow* pwnd, CPostDocument* postDoc, int flags)
 	{
 		ui->range->setUserTimeRange(m_nUserMin, m_nUserMax, m_nUserStep);
 	}
-	setMinimumWidth(500);
-
-	if (m_preferredSize.isValid())
-	{
-		setGeometry(m_preferredSize);
-	}
-	else resize(800, 600);
 }
 
-//-----------------------------------------------------------------------------
 void CGraphWindow::closeEvent(QCloseEvent* closeEvent)
 {
 	m_wnd->RemoveGraph(this);
-    m_preferredSize = geometry();
-}
-
-//-----------------------------------------------------------------------------
-void CGraphWindow::resizeEvent(QResizeEvent* resizeEvent)
-{
-    QMainWindow::resizeEvent(resizeEvent);
-    m_preferredSize = geometry();
-}
-
-//-----------------------------------------------------------------------------
-void CGraphWindow::moveEvent(QMoveEvent* moveEvent)
-{
-    QMainWindow::moveEvent(moveEvent);
-    m_preferredSize = geometry();
 }
 
 void CGraphWindow::EnablePasteButton(bool b)
 {
 	ui->actionPaste->setEnabled(b);
-}
-
-//-----------------------------------------------------------------------------
-QRect CGraphWindow::preferredSize()
-{
-	return m_preferredSize;
-}
-
-//-----------------------------------------------------------------------------
-void CGraphWindow::setPreferredSize(const QRect& rt)
-{
-	m_preferredSize = rt;
 }
 
 //-----------------------------------------------------------------------------

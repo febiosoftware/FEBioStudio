@@ -51,6 +51,7 @@ SOFTWARE.*/
 #include <GeomLib/GPrimitive.h>
 #include <GeomLib/GCurveObject.h>
 #include <GeomLib/GeomTools.h>
+#include <GeomLib/GOCCObject.h>
 #include <PostGL/GLModel.h>
 #include <MeshTools/FEMeshOverlap.h>
 #include <MeshLib/FSFindElement.h>
@@ -1551,9 +1552,11 @@ void CMainWindow::on_actionExtract_triggered()
 	if (doc == nullptr) return;
 
 	FESelection* sel = doc->GetCurrentSelection();
-	if ((sel == 0) || (sel->Size() == 0) || (sel->Type() != SELECT_FE_FACES))
+	GFaceSelection* gsel = dynamic_cast<GFaceSelection*>(sel);
+	FEFaceSelection* fsel = dynamic_cast<FEFaceSelection*>(sel);
+	if (((gsel == nullptr) || (gsel->Count() == 0)) && ((fsel == nullptr) || (fsel->Count() == 0)))
 	{
-		QMessageBox::warning(this, "Extract Selection", "Cannot extract this selection");
+		QMessageBox::critical(this, "Extract Selection", "Cannot extract this selection");
 		return;
 	}
 
@@ -1564,27 +1567,90 @@ void CMainWindow::on_actionExtract_triggered()
 		return;
 	}
 
-	if (po->GetFEMesh() == nullptr)
-	{
-		QMessageBox::critical(this, "Extract Selection", "This tool only works for meshed objects.");
-		return;
-	}
-
 	CDlgExtractSelection dlg(this);
 	if (dlg.exec())
 	{
+		string newName = dlg.getName().toStdString();
+		GObject* newObject = nullptr;
+
 		// create a new object for this mesh
-		GMeshObject* newObject = ExtractSelection(po);
+		if (fsel)
+		{
+			GSurfaceMeshObject* surf = dynamic_cast<GSurfaceMeshObject*>(po);
+			if (surf && ((po->GetFEMesh() == nullptr) || (fsel->GetMesh() == po->GetEditableMesh())))
+			{
+				FSSurfaceMesh* psm = surf->GetSurfaceMesh();
+				if ((psm == nullptr) || (fsel->GetMesh() != psm))
+				{
+					QMessageBox::critical(this, "Extract Selection", "The selected faces do not belong to the active object.");
+					return;
+				}
+				FSSurfaceMesh* newMesh = MeshTools::ExtractSelection(psm, fsel);
+				if (newMesh == nullptr)
+				{
+					QMessageBox::critical(this, "Extract Selection", "Failed to extract selection.");
+					return;
+				}
+				newObject = new GSurfaceMeshObject(newMesh);
+			}
+			else
+			{
+				if ((po->GetFEMesh() == nullptr) || (fsel->GetMesh() != po->GetFEMesh()))
+				{
+					QMessageBox::critical(this, "Extract Selection", "The selected faces do not belong to the active object.");
+					return;
+				}
+
+				newObject = ExtractSelection(po);
+			}
+		}
+		else if (gsel)
+		{
+			std::vector<int> faceIds;
+			GFaceSelection::Iterator it(gsel);
+			for (int i = 0; i < sel->Size(); ++i, ++it)
+			{
+				GFace* gf = it;
+				if ((gf == nullptr) || (gf->Object() != po))
+				{
+					QMessageBox::critical(this, "Extract Selection", "The selected surfaces do not belong to the active object.");
+					return;
+				}
+				faceIds.push_back(gf->GetLocalID());
+			}
+			if (faceIds.empty())
+			{
+				QMessageBox::critical(this, "Extract Selection", "The selected surfaces do not belong to the active object.");
+				return;
+			}
+
+			GOCCObject* occ = dynamic_cast<GOCCObject*>(po);
+			if (occ)
+			{
+				newObject = occ->CreateShellFromFaces(faceIds);
+			}
+			else
+			{
+				QMessageBox::critical(this, "Extract Selection", "The selected surfaces do not belong to an OCC object.");
+				return;
+			}
+		}
+
 		if (newObject)
 		{
 			// give the object a new name
-			string newName = dlg.getName().toStdString();
 			newObject->SetName(newName);
+			newObject->CopyTransform(po);
 
 			// add it to the pile
-			doc->DoCommand(new CCmdAddObject(doc->GetGModel(), newObject), newObject->GetNameAndType());
+			CCmdGroup* cmd = new CCmdGroup("Extract Selection");
+			cmd->AddCommand(new CCmdAddObject(doc->GetGModel(), newObject));
+			cmd->AddCommand(new CCmdSelectObject(doc->GetGModel(), newObject, false));
+			doc->DoCommand(cmd);
 
+			SetItemSelectionMode(SELECT_OBJECT, ITEM_MESH);
 			UpdateModel(newObject, true);
+			GetBuildPanel()->Update(false);
 		}
 		else
 		{
